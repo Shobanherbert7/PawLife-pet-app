@@ -25,10 +25,10 @@ jobs:
 
     steps:
       - name: 1. Checkout Repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: 2. Setup Node.js 22.x
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7
         with:
           node-version: 22
           cache: 'npm'
@@ -112,7 +112,7 @@ jobs:
 
       - name: 5. Upload Excel E2E Report Artifact
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: E2E-Excel-Report-${{ github.run_number }}
           path: pawlife-e2e/reports/excel/E2E_Report.xlsx
@@ -121,7 +121,7 @@ jobs:
 
       - name: 6. Upload Mochawesome HTML Report Artifact
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: Mochawesome-HTML-Report-${{ github.run_number }}
           path: pawlife-e2e/reports/mochawesome/
@@ -130,7 +130,7 @@ jobs:
 
       - name: 7. Upload Failure Screenshots & Logs
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: Diagnostic-Failures-And-Logs-${{ github.run_number }}
           path: |
