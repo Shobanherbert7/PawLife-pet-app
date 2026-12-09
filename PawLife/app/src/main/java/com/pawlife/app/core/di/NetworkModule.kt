@@ -1,6 +1,7 @@
 package com.pawlife.app.core.di
 
 import com.jakewharton.retrofit2.converter.kotlinx.serialization.asConverterFactory
+import com.pawlife.app.BuildConfig
 import com.pawlife.app.core.data.network.OpenFoodFactsApi
 import com.pawlife.app.core.data.network.PawLifeBackendApi
 import dagger.Module
@@ -30,7 +31,11 @@ object NetworkModule {
     @Singleton
     fun provideOkHttpClient(): OkHttpClient {
         val logging = HttpLoggingInterceptor().apply {
-            level = HttpLoggingInterceptor.Level.BODY
+            level = if (BuildConfig.DEBUG) {
+                HttpLoggingInterceptor.Level.BODY
+            } else {
+                HttpLoggingInterceptor.Level.NONE
+            }
         }
         return OkHttpClient.Builder()
             .connectTimeout(5, TimeUnit.SECONDS)
@@ -63,9 +68,8 @@ object NetworkModule {
         json: Json
     ): PawLifeBackendApi {
         val contentType = "application/json".toMediaType()
-        // Connect to pawlife-server. Uses localhost:4000 (accessible via adb reverse tcp:4000 tcp:4000)
         val retrofit = Retrofit.Builder()
-            .baseUrl("http://127.0.0.1:4000/")
+            .baseUrl(BuildConfig.PAWLIFE_API_URL)
             .client(okHttpClient)
             .addConverterFactory(json.asConverterFactory(contentType))
             .build()

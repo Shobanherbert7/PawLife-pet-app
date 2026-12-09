@@ -1,10 +1,10 @@
 import React, { useState } from 'react';
 import { 
   Sparkles, Lock, Mail, User, Eye, EyeOff, 
-  ArrowRight, ShieldCheck, Heart, Award, CheckCircle, 
+  ArrowRight, ShieldCheck, CheckCircle, 
   AlertCircle, Compass, Zap
 } from 'lucide-react';
-import { auth, googleProvider, GoogleAuthProviderClass } from './firebase';
+import { auth, GoogleAuthProviderClass } from './firebase';
 import { 
   signInWithEmailAndPassword, 
   createUserWithEmailAndPassword, 
@@ -70,7 +70,9 @@ export default function AuthScreen({ onLogin }) {
       // 2. Clear previous session
       try {
         await auth.signOut();
-      } catch (_e) {}
+      } catch {
+        // Ignore sign-out cleanup errors before popup
+      }
 
       // 3. Open Google OAuth popup
       const result = await signInWithPopup(auth, provider);
@@ -139,66 +141,67 @@ export default function AuthScreen({ onLogin }) {
       setErrorMsg('Please enter both email and password.');
       return;
     }
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) {
+      setErrorMsg('Please enter a valid email address.');
+      return;
+    }
+    if (password.length < 6) {
+      setErrorMsg('Password must be at least 6 characters long.');
+      return;
+    }
     if (isRegisterMode && !name.trim()) {
       setErrorMsg('Please enter your full name.');
       return;
     }
 
+    const formatFirebaseAuthError = (err) => {
+      switch (err?.code) {
+        case 'auth/invalid-credential':
+        case 'auth/wrong-password':
+        case 'auth/user-not-found':
+          return 'Invalid email or password. Please check your credentials and try again.';
+        case 'auth/invalid-email':
+          return 'Please enter a valid email address.';
+        case 'auth/weak-password':
+          return 'Password must be at least 6 characters long.';
+        case 'auth/email-already-in-use':
+          return 'An account with this email already exists. Please sign in instead.';
+        case 'auth/too-many-requests':
+          return 'Too many failed attempts. Please wait a moment before trying again.';
+        case 'auth/network-request-failed':
+          return 'Network error while reaching Firebase Authentication. Check your connection or use a Demo Persona below.';
+        default:
+          return err?.message || 'Authentication failed. Please verify credentials.';
+      }
+    };
+
     setLoading(true);
     try {
       let userObj;
       if (isRegisterMode) {
-        // Attempt Firebase registration
-        try {
-          const userCredential = await createUserWithEmailAndPassword(auth, email.trim(), password);
-          if (name.trim()) {
-            await updateProfile(userCredential.user, { displayName: name.trim() });
-          }
-          userObj = {
-            uid: userCredential.user.uid,
-            displayName: name.trim() || userCredential.user.email?.split('@')[0],
-            email: userCredential.user.email,
-            role: 'Pet Parent',
-            avatar: '🐾',
-            badge: 'Verified Member'
-          };
-        } catch (firebaseErr) {
-          console.warn("Firebase Auth fallback to local session:", firebaseErr.message);
-          // Fallback registration
-          userObj = {
-            uid: `usr_${Date.now()}`,
-            displayName: name.trim(),
-            email: email.trim(),
-            role: 'Pet Parent',
-            avatar: '🐾',
-            badge: 'Verified Member'
-          };
+        const userCredential = await createUserWithEmailAndPassword(auth, email.trim(), password);
+        if (name.trim()) {
+          await updateProfile(userCredential.user, { displayName: name.trim() });
         }
+        userObj = {
+          uid: userCredential.user.uid,
+          displayName: name.trim() || userCredential.user.email?.split('@')[0],
+          email: userCredential.user.email,
+          role: 'Pet Parent',
+          avatar: '🐾',
+          badge: 'Verified Member'
+        };
         setSuccessMsg('Account created successfully! Logging you in...');
       } else {
-        // Sign In
-        try {
-          const userCredential = await signInWithEmailAndPassword(auth, email.trim(), password);
-          userObj = {
-            uid: userCredential.user.uid,
-            displayName: userCredential.user.displayName || email.split('@')[0],
-            email: userCredential.user.email,
-            role: email.includes('vet') ? 'Attending Veterinarian' : 'Pet Parent',
-            avatar: email.includes('vet') ? '🩺' : '🐕',
-            badge: 'Active Member'
-          };
-        } catch (firebaseErr) {
-          console.warn("Firebase Auth fallback to local session:", firebaseErr.message);
-          // Fallback if password is at least 4 chars
-          userObj = {
-            uid: `usr_${Date.now()}`,
-            displayName: email.split('@')[0].replace('.', ' '),
-            email: email.trim(),
-            role: email.includes('vet') ? 'Attending Veterinarian' : 'Pet Parent',
-            avatar: email.includes('vet') ? '🩺' : '🐕',
-            badge: 'Active Member'
-          };
-        }
+        const userCredential = await signInWithEmailAndPassword(auth, email.trim(), password);
+        userObj = {
+          uid: userCredential.user.uid,
+          displayName: userCredential.user.displayName || email.split('@')[0],
+          email: userCredential.user.email,
+          role: email.includes('vet') ? 'Attending Veterinarian' : 'Pet Parent',
+          avatar: email.includes('vet') ? '🩺' : '🐕',
+          badge: 'Active Member'
+        };
       }
 
       setTimeout(() => {
@@ -211,7 +214,7 @@ export default function AuthScreen({ onLogin }) {
 
     } catch (err) {
       setLoading(false);
-      setErrorMsg(err.message || 'Authentication failed. Please verify credentials.');
+      setErrorMsg(formatFirebaseAuthError(err));
     }
   };
 

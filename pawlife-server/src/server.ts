@@ -1,9 +1,11 @@
-import express from 'express';
+import express, { NextFunction, Request, Response } from 'express';
 import cors from 'cors';
 import http from 'http';
 import { WebSocketServer, WebSocket } from 'ws';
 import dotenv from 'dotenv';
 
+import { prisma } from './lib/prisma';
+import { isOriginAllowed, requireWriteAuth, securityHeaders } from './middleware/auth';
 import healthRoutes from './routes/health.routes';
 import petsRoutes from './routes/pets.routes';
 import telemetryRoutes from './routes/telemetry.routes';
@@ -17,11 +19,27 @@ import { startTelemetrySimulator } from './services/telemetrySimulator';
 dotenv.config();
 
 const app = express();
-const PORT = process.env.PORT || 4000;
+const PORT = Number(process.env.PORT) || 4000;
+
+app.set('trust proxy', 1);
 
 // Middleware
-app.use(cors());
-app.use(express.json());
+app.use(securityHeaders);
+app.use(
+  cors({
+    origin: (origin, callback) => {
+      if (isOriginAllowed(origin)) {
+        callback(null, true);
+        return;
+      }
+      callback(new Error(`CORS policy blocked origin: ${origin}`));
+    },
+    methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
+    allowedHeaders: ['Content-Type', 'Authorization', 'x-api-key'],
+  })
+);
+app.use(express.json({ limit: '1mb' }));
+app.use('/api', requireWriteAuth);
 
 // API Routes
 app.use('/api/health', healthRoutes);
@@ -34,10 +52,16 @@ app.use('/api/community', communityRoutes);
 app.use('/api/walks', walksRoutes);
 
 // Root Index route
-app.get('/', (req, res) => {
+app.get('/', (req: Request, res: Response) => {
+  const host = req.get('host') || `localhost:${PORT}`;
+  const isSecure = req.secure || req.get('x-forwarded-proto') === 'https';
+  const wsProtocol = isSecure ? 'wss' : 'ws';
+
   res.json({
     message: 'PawLife Dedicated Backend Engine & Database API is running',
-    version: '1.0.0',
+    version: '1.1.0',
+    environment: process.env.NODE_ENV || 'development',
+    authEnabled: process.env.API_AUTH_REQUIRED === 'true',
     documentation: {
       health: '/api/health',
       pets: '/api/pets',
@@ -45,16 +69,34 @@ app.get('/', (req, res) => {
       feeding: '/api/feeding/1',
       family: '/api/family/1',
       acoustics: '/api/acoustics/1',
+      walks: '/api/walks/1',
       community: '/api/community/posts',
-      ws: `ws://localhost:${PORT}`,
+      ws: `${wsProtocol}://${host}`,
     },
   });
 });
 
-// Create HTTP Server
-const server = http.createServer(app);
+// Unknown API route handler
+app.use('/api', (_req: Request, res: Response) => {
+  res.status(404).json({ error: 'API endpoint not found' });
+});
 
-// Create WebSocket Server
+// Global error fallback (CORS / malformed JSON / unexpected errors)
+app.use((err: Error, _req: Request, res: Response, _next: NextFunction) => {
+  if (err.message.startsWith('CORS policy blocked')) {
+    res.status(403).json({ error: err.message });
+    return;
+  }
+  if (err instanceof SyntaxError && 'body' in err) {
+    res.status(400).json({ error: 'Malformed JSON request body' });
+    return;
+  }
+  console.error('[Server Unhandled Error]', err);
+  res.status(500).json({ error: 'Internal server error' });
+});
+
+// Create HTTP & WebSocket Server
+const server = http.createServer(app);
 const wss = new WebSocketServer({ server });
 
 wss.on('connection', (ws: WebSocket) => {
@@ -68,12 +110,12 @@ wss.on('connection', (ws: WebSocket) => {
     })
   );
 
-  ws.on('message', (message: string) => {
+  ws.on('message', (message: Buffer | string) => {
     try {
       const data = JSON.parse(message.toString());
       console.log('[WebSocket] Received message:', data);
-    } catch (e) {
-      console.error('[WebSocket] Failed to parse client message');
+    } catch {
+      console.warn('[WebSocket] Ignored invalid JSON client frame');
     }
   });
 
@@ -82,8 +124,7 @@ wss.on('connection', (ws: WebSocket) => {
   });
 });
 
-// Helper to broadcast custom real-time events to all connected clients (Web Dashboard, Mobile)
-export function broadcastEvent(event: any) {
+export function broadcastEvent(event: unknown): void {
   try {
     const payload = JSON.stringify(event);
     wss.clients.forEach((client) => {
@@ -96,16 +137,26 @@ export function broadcastEvent(event: any) {
   }
 }
 
-// Start background smart collar beacon telemetry simulator
-startTelemetrySimulator(wss);
+const stopSimulator = startTelemetrySimulator(wss);
 
-// Start Server Listener
 server.listen(PORT, () => {
-  console.log(`=======================================================`);
-  console.log(`🚀 PawLife Backend Server is running on http://localhost:${PORT}`);
-  console.log(`📡 WebSocket Telemetry Server listening on ws://localhost:${PORT}`);
-  console.log(`🩺 Health check available at http://localhost:${PORT}/api/health`);
-  console.log(`=======================================================`);
+  console.log('=======================================================');
+  console.log(`🚀 PawLife Backend Server running on port ${PORT}`);
+  console.log(`🩺 Health check available at /api/health`);
+  console.log('=======================================================');
 });
+
+async function shutdown(signal: string): Promise<void> {
+  console.log(`\n[Shutdown] Received ${signal}, closing server cleanly...`);
+  stopSimulator();
+  wss.close();
+  server.close(async () => {
+    await prisma.$disconnect();
+    process.exit(0);
+  });
+}
+
+process.on('SIGINT', () => void shutdown('SIGINT'));
+process.on('SIGTERM', () => void shutdown('SIGTERM'));
 
 export default app;

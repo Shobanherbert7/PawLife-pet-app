@@ -1,11 +1,11 @@
 import { Router, Request, Response } from 'express';
-import { PrismaClient } from '@prisma/client';
+import { prisma } from '../lib/prisma';
+import { communityPostSchema, handleRouteError, parsePositiveIntId } from '../utils/validation';
 
 const router = Router();
-const prisma = new PrismaClient();
 
 // GET all community posts
-router.get('/posts', async (req: Request, res: Response) => {
+router.get('/posts', async (_req: Request, res: Response) => {
   try {
     const posts = await prisma.communityPost.findMany({
       orderBy: { createdAt: 'desc' },
@@ -13,46 +13,47 @@ router.get('/posts', async (req: Request, res: Response) => {
     });
     res.json(posts);
   } catch (error) {
-    res.status(500).json({ error: 'Failed to fetch community posts', details: error });
+    handleRouteError(res, 'Failed to fetch community posts', error);
   }
 });
 
 // CREATE community post
 router.post('/posts', async (req: Request, res: Response) => {
   try {
-    const { authorName, authorAvatar = '🐕', content, imageUrl } = req.body;
-
-    if (!authorName || !content) {
-      return res.status(400).json({ error: 'authorName and content are required' });
-    }
+    const payload = communityPostSchema.parse(req.body);
 
     const post = await prisma.communityPost.create({
       data: {
-        authorName,
-        authorAvatar,
-        content,
-        imageUrl,
+        authorName: payload.authorName,
+        authorAvatar: payload.authorAvatar,
+        content: payload.content,
+        imageUrl: payload.imageUrl ?? null,
         likesCount: 0,
       },
     });
 
     res.status(201).json(post);
   } catch (error) {
-    res.status(500).json({ error: 'Failed to create post', details: error });
+    handleRouteError(res, 'Failed to create post', error);
   }
 });
 
 // LIKE a post
 router.post('/posts/:id/like', async (req: Request, res: Response) => {
+  const id = parsePositiveIntId(req.params.id);
+  if (!id) {
+    res.status(400).json({ error: 'Invalid post ID' });
+    return;
+  }
+
   try {
-    const id = parseInt(req.params.id);
     const updated = await prisma.communityPost.update({
       where: { id },
       data: { likesCount: { increment: 1 } },
     });
     res.json(updated);
   } catch (error) {
-    res.status(500).json({ error: 'Failed to like post', details: error });
+    handleRouteError(res, 'Failed to like post', error);
   }
 });
 

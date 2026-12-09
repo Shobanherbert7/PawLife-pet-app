@@ -1,13 +1,18 @@
 import { Router, Request, Response } from 'express';
-import { PrismaClient } from '@prisma/client';
+import { prisma } from '../lib/prisma';
+import { acousticSchema, handleRouteError, parsePositiveIntId } from '../utils/validation';
 
 const router = Router();
-const prisma = new PrismaClient();
 
 // GET acoustic classification events for a pet
 router.get('/:petId', async (req: Request, res: Response) => {
+  const petId = parsePositiveIntId(req.params.petId);
+  if (!petId) {
+    res.status(400).json({ error: 'Invalid petId parameter' });
+    return;
+  }
+
   try {
-    const petId = parseInt(req.params.petId);
     const events = await prisma.acousticEvent.findMany({
       where: { petId },
       orderBy: { timestamp: 'desc' },
@@ -15,28 +20,29 @@ router.get('/:petId', async (req: Request, res: Response) => {
     });
     res.json(events);
   } catch (error) {
-    res.status(500).json({ error: 'Failed to fetch acoustic events', details: error });
+    handleRouteError(res, 'Failed to fetch acoustic events', error);
   }
 });
 
 // LOG an acoustic mood event
 router.post('/', async (req: Request, res: Response) => {
   try {
-    const { petId, classification, confidence, stressScore, bpmCorrelation } = req.body;
+    const payload = acousticSchema.parse(req.body);
 
     const event = await prisma.acousticEvent.create({
       data: {
-        petId: parseInt(petId),
-        classification: classification || 'Playful Bark',
-        confidence: parseFloat(confidence) || 0.92,
-        stressScore: parseInt(stressScore) || 20,
-        bpmCorrelation: parseInt(bpmCorrelation) || 84,
+        petId: payload.petId,
+        classification: payload.classification,
+        confidence: payload.confidence,
+        stressScore: payload.stressScore,
+        bpmCorrelation: payload.bpmCorrelation,
+        audioSnippet: payload.audioSnippet ?? null,
       },
     });
 
     res.status(201).json(event);
   } catch (error) {
-    res.status(500).json({ error: 'Failed to record acoustic event', details: error });
+    handleRouteError(res, 'Failed to record acoustic event', error);
   }
 });
 

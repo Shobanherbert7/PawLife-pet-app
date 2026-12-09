@@ -1,34 +1,31 @@
 import { initializeApp } from 'firebase/app';
-import { 
-  getFirestore, 
-  collection, 
-  doc, 
-  setDoc, 
-  addDoc, 
-  onSnapshot, 
-  query, 
-  orderBy, 
-  limit, 
-  where 
+import {
+  getFirestore,
+  collection,
+  doc,
+  setDoc,
+  addDoc,
+  onSnapshot,
+  query,
+  orderBy,
+  limit,
+  where
 } from 'firebase/firestore';
-import { 
-  getAuth, 
-  signInAnonymously, 
+import {
+  getAuth,
   onAuthStateChanged,
-  GoogleAuthProvider,
-  signInWithPopup
+  GoogleAuthProvider
 } from 'firebase/auth';
 
 const firebaseConfig = {
-  apiKey: "AIzaSyCNgrcU2tWoTf2IjSaGiBtmPvReSNzAwcw",
-  authDomain: "pawlife-ced47.firebaseapp.com",
-  projectId: "pawlife-ced47",
-  storageBucket: "pawlife-ced47.firebasestorage.app",
-  messagingSenderId: "346326276764",
-  appId: "1:346326276764:web:pawlife-web-app"
+  apiKey: import.meta.env.VITE_FIREBASE_API_KEY || "AIzaSyCNgrcU2tWoTf2IjSaGiBtmPvReSNzAwcw",
+  authDomain: import.meta.env.VITE_FIREBASE_AUTH_DOMAIN || "pawlife-ced47.firebaseapp.com",
+  projectId: import.meta.env.VITE_FIREBASE_PROJECT_ID || "pawlife-ced47",
+  storageBucket: import.meta.env.VITE_FIREBASE_STORAGE_BUCKET || "pawlife-ced47.firebasestorage.app",
+  messagingSenderId: import.meta.env.VITE_FIREBASE_MESSAGING_SENDER_ID || "346326276764",
+  appId: import.meta.env.VITE_FIREBASE_APP_ID || "1:346326276764:web:pawlife-web-app"
 };
 
-// Initialize Firebase
 const app = initializeApp(firebaseConfig);
 export const db = getFirestore(app);
 export const auth = getAuth(app);
@@ -45,5 +42,6 @@ export {
   query,
   orderBy,
   limit,
-  where
+  where,
+  onAuthStateChanged
 };

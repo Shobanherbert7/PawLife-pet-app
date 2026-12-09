@@ -24,7 +24,9 @@ dependencyResolutionManagement {
 rootProject.name = "PawLife"
 include(":app")
 
-// Redirect build outputs to the system temp directory to completely bypass OneDrive file locking
-gradle.beforeProject {
-    layout.buildDirectory.set(File(System.getProperty("java.io.tmpdir"), "PawLife_Build/${project.name}"))
+// Redirect build outputs to temp dir locally when under OneDrive to avoid file locking (keep standard app/build in CI)
+if (System.getenv("CI") != "true" && rootDir.absolutePath.contains("OneDrive", ignoreCase = true)) {
+    gradle.beforeProject {
+        layout.buildDirectory.set(File(System.getProperty("java.io.tmpdir"), "PawLife_Build/${project.name}"))
+    }
 }

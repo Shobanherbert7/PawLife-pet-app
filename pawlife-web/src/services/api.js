@@ -1,5 +1,24 @@
-const API_BASE_URL = 'http://localhost:4000/api';
-const WS_BASE_URL = 'ws://localhost:4000';
+const rawApiUrl = import.meta.env.VITE_API_URL?.trim();
+export const API_BASE_URL = rawApiUrl ? rawApiUrl.replace(/\/+$/, '') : 'http://localhost:4000/api';
+
+function resolveWsUrl() {
+  const rawWsUrl = import.meta.env.VITE_WS_URL?.trim();
+  if (rawWsUrl) {
+    return rawWsUrl.replace(/\/+$/, '');
+  }
+  if (rawApiUrl) {
+    try {
+      const parsed = new URL(rawApiUrl);
+      const wsProtocol = parsed.protocol === 'https:' ? 'wss:' : 'ws:';
+      return `${wsProtocol}//${parsed.host}`;
+    } catch {
+      // Fall back to default localhost WS URL when VITE_API_URL is relative or malformed
+    }
+  }
+  return 'ws://localhost:4000';
+}
+
+export const WS_BASE_URL = resolveWsUrl();
 
 export async function fetchServerHealth() {
   try {
@@ -100,7 +119,7 @@ export function subscribeToTelemetryWebSocket(onMessageReceived) {
     };
 
     socket.onerror = (err) => {
-      console.warn('Telemetry WebSocket error:', err);
+      console.warn('Telemetry WebSocket notice:', err?.type || 'disconnected');
     };
 
     return () => {

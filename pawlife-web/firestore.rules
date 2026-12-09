@@ -1,0 +1,51 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    match /feeding_logs/{docId} {
+      allow read, write: if isSignedIn();
+    }
+    match /weight_records/{docId} {
+      allow read, write: if isSignedIn();
+    }
+    match /collar_telemetry/{docId} {
+      allow read, write: if isSignedIn();
+    }
+    match /active_walk/{docId} {
+      allow read, write: if isSignedIn();
+    }
+    match /walk_history/{docId} {
+      allow read, write: if isSignedIn();
+    }
+    match /geofence_status/{docId} {
+      allow read, write: if isSignedIn();
+    }
+    match /family_tasks/{docId} {
+      allow read, write: if isSignedIn();
+    }
+    match /diagnostic_reports/{docId} {
+      allow read, write: if isSignedIn();
+    }
+    match /vaccinations/{docId} {
+      allow read, write: if isSignedIn();
+    }
+    match /park_checkins/{docId} {
+      allow read, write: if isSignedIn();
+    }
+    match /community_posts/{docId} {
+      allow read, write: if isSignedIn();
+    }
+    match /ar_agility_sessions/{docId} {
+      allow read, write: if isSignedIn();
+    }
+    match /pet_trick_mastery/{docId} {
+      allow read, write: if isSignedIn();
+    }
+    match /acoustic_mood_events/{docId} {
+      allow read, write: if isSignedIn();
+    }
+  }
+}

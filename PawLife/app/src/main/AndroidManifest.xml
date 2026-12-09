@@ -49,7 +49,7 @@
         android:supportsRtl="true"
         android:theme="@style/Theme.PawLife.Starting"
         android:hardwareAccelerated="true"
-        android:usesCleartextTraffic="true"
+        android:networkSecurityConfig="@xml/network_security_config"
         android:enableOnBackInvokedCallback="true">
 
         <!-- ARCore metadata -->

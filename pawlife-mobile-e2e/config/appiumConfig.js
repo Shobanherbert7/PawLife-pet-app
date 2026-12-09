@@ -48,7 +48,8 @@ class AppiumConfig {
   static getCapabilities() {
     const device = this.detectConnectedDevice();
     const launchMode = (process.env.LAUNCH_MODE || 'installed').toLowerCase();
-    const appPackage = process.env.APP_PACKAGE || 'com.pawlife.app';
+    const defaultPkg = launchMode === 'apk' ? 'com.pawlife.app.debug' : 'com.pawlife.app';
+    const appPackage = process.env.APP_PACKAGE || defaultPkg;
     const appActivity = process.env.APP_ACTIVITY || 'com.pawlife.app.presentation.MainActivity';
     const apkPath = process.env.APK_PATH || path.resolve(__dirname, '../../PawLife/app/build/outputs/apk/debug/app-debug.apk');
 
@@ -74,7 +75,8 @@ class AppiumConfig {
       return {
         ...baseCapabilities,
         'appium:app': apkPath,
-        'appium:appWaitActivity': `${appPackage}.*`
+        'appium:appPackage': appPackage,
+        'appium:appWaitActivity': 'com.pawlife.app.*'
       };
     }
 
@@ -82,7 +84,7 @@ class AppiumConfig {
       ...baseCapabilities,
       'appium:appPackage': appPackage,
       'appium:appActivity': appActivity,
-      'appium:appWaitActivity': `${appPackage}.*`
+      'appium:appWaitActivity': 'com.pawlife.app.*'
     };
   }
 

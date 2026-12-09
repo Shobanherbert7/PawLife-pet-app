@@ -14,6 +14,13 @@ android {
     namespace = "com.pawlife.app"
     compileSdk = 35
 
+    val localProps = Properties().apply {
+        val localPropsFile = rootProject.file("local.properties")
+        if (localPropsFile.exists()) {
+            load(localPropsFile.inputStream())
+        }
+    }
+
     defaultConfig {
         applicationId = "com.pawlife.app"
         minSdk = 26
@@ -26,16 +33,14 @@ android {
             useSupportLibrary = true
         }
 
-        // Get Maps API key from local.properties if exists, else use placeholder
-        val localProps = Properties()
-        val localPropsFile = rootProject.file("local.properties")
-        if (localPropsFile.exists()) {
-            localProps.load(localPropsFile.inputStream())
-        }
-        val mapsApiKey = localProps.getProperty("MAPS_API_KEY", "YOUR_API_KEY_HERE")
+        val mapsApiKey = localProps.getProperty("MAPS_API_KEY")
+            ?: System.getenv("MAPS_API_KEY")
+            ?: "YOUR_API_KEY_HERE"
         manifestPlaceholders["MAPS_API_KEY"] = mapsApiKey
-        
-        val geminiApiKey = localProps.getProperty("GEMINI_API_KEY", "dummy_gemini_key")
+
+        val geminiApiKey = localProps.getProperty("GEMINI_API_KEY")
+            ?: System.getenv("GEMINI_API_KEY")
+            ?: "dummy_gemini_key"
         buildConfigField("String", "GEMINI_API_KEY", "\"$geminiApiKey\"")
     }
 
@@ -57,6 +62,7 @@ android {
         release {
             isMinifyEnabled = true
             isShrinkResources = true
+            buildConfigField("String", "PAWLIFE_API_URL", "\"${(localProps.getProperty("PAWLIFE_API_URL") ?: System.getenv("PAWLIFE_API_URL") ?: "https://api.pawlife.app/").let { if (it.endsWith("/")) it else "$it/" }}\"")
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
@@ -67,6 +73,7 @@ android {
             isDebuggable = true
             applicationIdSuffix = ".debug"
             versionNameSuffix = "-debug"
+            buildConfigField("String", "PAWLIFE_API_URL", "\"${(localProps.getProperty("PAWLIFE_API_URL") ?: System.getenv("PAWLIFE_API_URL") ?: "http://10.0.2.2:4000/").let { if (it.endsWith("/")) it else "$it/" }}\"")
         }
     }
 

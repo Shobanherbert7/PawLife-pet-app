@@ -1,14 +1,19 @@
 import { Router, Request, Response } from 'express';
-import { PrismaClient } from '@prisma/client';
+import { prisma } from '../lib/prisma';
 import { broadcastEvent } from '../server';
+import { handleRouteError, parsePositiveIntId, walkSchema } from '../utils/validation';
 
 const router = Router();
-const prisma = new PrismaClient();
 
 // GET walk history for a pet
 router.get('/:petId', async (req: Request, res: Response) => {
+  const petId = parsePositiveIntId(req.params.petId);
+  if (!petId) {
+    res.status(400).json({ error: 'Invalid petId parameter' });
+    return;
+  }
+
   try {
-    const petId = parseInt(req.params.petId) || 1;
     const walks = await prisma.walkSession.findMany({
       where: { petId },
       orderBy: { createdAt: 'desc' },
@@ -16,36 +21,51 @@ router.get('/:petId', async (req: Request, res: Response) => {
     });
     res.json(walks);
   } catch (error) {
-    res.status(500).json({ error: 'Failed to fetch walk sessions', details: error });
+    handleRouteError(res, 'Failed to fetch walk sessions', error);
   }
 });
 
 // LOG / SAVE a walk session (synced from Android phone or client)
 router.post('/', async (req: Request, res: Response) => {
   try {
-    const { petId, startTime, endTime, durationSeconds, distanceMeters, caloriesBurned, routePointsJson } = req.body;
+    const payload = walkSchema.parse(req.body);
+
+    const startTime = payload.startTime ? new Date(payload.startTime) : new Date();
+    const endTime = payload.endTime ? new Date(payload.endTime) : new Date();
+    if (Number.isNaN(startTime.getTime()) || Number.isNaN(endTime.getTime())) {
+      res.status(400).json({ error: 'Invalid startTime or endTime date value' });
+      return;
+    }
 
     const walk = await prisma.walkSession.create({
       data: {
-        petId: parseInt(petId) || 1,
-        startTime: startTime ? new Date(startTime) : new Date(),
-        endTime: endTime ? new Date(endTime) : new Date(),
-        durationSeconds: parseInt(durationSeconds) || 0,
-        distanceMeters: parseFloat(distanceMeters) || 0.0,
-        caloriesBurned: parseInt(caloriesBurned) || 0,
-        routePointsJson: routePointsJson ? (typeof routePointsJson === 'string' ? routePointsJson : JSON.stringify(routePointsJson)) : null,
+        petId: payload.petId,
+        startTime,
+        endTime,
+        durationSeconds: payload.durationSeconds,
+        distanceMeters: payload.distanceMeters,
+        caloriesBurned: payload.caloriesBurned,
+        routePointsJson: payload.routePointsJson
+          ? typeof payload.routePointsJson === 'string'
+            ? payload.routePointsJson
+            : JSON.stringify(payload.routePointsJson)
+          : null,
       },
     });
 
     console.log(`[Walk Sync] Saved walk for Pet #${walk.petId}: ${walk.distanceMeters}m in ${walk.durationSeconds}s`);
 
-    // Broadcast real-time event to all connected Web Dashboard clients
     broadcastEvent({
       type: 'NEW_WALK',
       data: {
         id: `walk_${walk.id}`,
         petId: walk.petId,
-        date: new Date(walk.endTime).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', month: 'short', day: 'numeric' }),
+        date: new Date(walk.endTime).toLocaleTimeString([], {
+          hour: '2-digit',
+          minute: '2-digit',
+          month: 'short',
+          day: 'numeric',
+        }),
         distanceMeters: Math.round(walk.distanceMeters),
         durationSeconds: walk.durationSeconds,
         calories: walk.caloriesBurned || Math.round(walk.distanceMeters * 0.05),
@@ -55,8 +75,7 @@ router.post('/', async (req: Request, res: Response) => {
 
     res.status(201).json(walk);
   } catch (error) {
-    console.error('[Walk Sync Error]', error);
-    res.status(500).json({ error: 'Failed to record walk', details: error });
+    handleRouteError(res, 'Failed to record walk', error);
   }
 });
 

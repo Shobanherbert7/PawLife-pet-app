@@ -47,7 +47,6 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
-import com.pawlife.app.presentation.features.stubs.*
 import com.pawlife.app.presentation.features.splash.SplashScreen
 import com.pawlife.app.feature.home.presentation.HomeScreen
 import com.pawlife.app.feature.vault.presentation.DocumentVaultScreen

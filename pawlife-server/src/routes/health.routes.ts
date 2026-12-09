@@ -1,19 +1,20 @@
 import { Router, Request, Response } from 'express';
-import { PrismaClient } from '@prisma/client';
+import { prisma } from '../lib/prisma';
 
 const router = Router();
-const prisma = new PrismaClient();
 
-router.get('/', async (req: Request, res: Response) => {
+router.get('/', async (_req: Request, res: Response) => {
   try {
-    // Check database connectivity
     await prisma.$queryRaw`SELECT 1`;
+    const dbUrl = process.env.DATABASE_URL || '';
+    const dbLabel = dbUrl.startsWith('postgres') ? 'connected (PostgreSQL / Prisma)' : 'connected (SQLite / Prisma)';
+
     res.json({
       status: 'healthy',
       service: 'PawLife Dedicated Backend Engine',
-      version: '1.0.0',
+      version: '1.1.0',
       timestamp: new Date().toISOString(),
-      database: 'connected (SQLite / Prisma)',
+      database: dbLabel,
       uptimeSeconds: Math.floor(process.uptime()),
     });
   } catch (error) {

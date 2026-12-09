@@ -1,14 +1,19 @@
 import { Router, Request, Response } from 'express';
-import { PrismaClient } from '@prisma/client';
+import { prisma } from '../lib/prisma';
 import { broadcastEvent } from '../server';
+import { feedingSchema, handleRouteError, parsePositiveIntId } from '../utils/validation';
 
 const router = Router();
-const prisma = new PrismaClient();
 
 // GET all feeding logs for a pet
 router.get('/:petId', async (req: Request, res: Response) => {
+  const petId = parsePositiveIntId(req.params.petId);
+  if (!petId) {
+    res.status(400).json({ error: 'Invalid petId parameter' });
+    return;
+  }
+
   try {
-    const petId = parseInt(req.params.petId);
     const logs = await prisma.feedingLog.findMany({
       where: { petId },
       orderBy: { fedAt: 'desc' },
@@ -16,29 +21,24 @@ router.get('/:petId', async (req: Request, res: Response) => {
     });
     res.json(logs);
   } catch (error) {
-    res.status(500).json({ error: 'Failed to fetch feeding logs', details: error });
+    handleRouteError(res, 'Failed to fetch feeding logs', error);
   }
 });
 
 // LOG a feeding event
 router.post('/', async (req: Request, res: Response) => {
   try {
-    const { petId, foodName, portionGrams, calories } = req.body;
-
-    if (!petId || !foodName) {
-      return res.status(400).json({ error: 'petId and foodName are required' });
-    }
+    const payload = feedingSchema.parse(req.body);
 
     const log = await prisma.feedingLog.create({
       data: {
-        petId: parseInt(petId),
-        foodName,
-        portionGrams: parseFloat(portionGrams) || 150.0,
-        calories: calories ? parseInt(calories) : null,
+        petId: payload.petId,
+        foodName: payload.foodName,
+        portionGrams: payload.portionGrams,
+        calories: payload.calories ?? null,
       },
     });
 
-    // Broadcast real-time event to all connected Web Dashboard clients
     broadcastEvent({
       type: 'NEW_FEEDING',
       data: {
@@ -55,7 +55,7 @@ router.post('/', async (req: Request, res: Response) => {
 
     res.status(201).json(log);
   } catch (error) {
-    res.status(500).json({ error: 'Failed to log feeding', details: error });
+    handleRouteError(res, 'Failed to log feeding', error);
   }
 });
 

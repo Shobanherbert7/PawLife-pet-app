@@ -8,33 +8,36 @@ datasource db {
 }
 
 model User {
-  id        String   @id @default(cuid())
-  email     String   @unique
+  id        String             @id @default(cuid())
+  email     String             @unique
   name      String
   avatar    String?
-  role      String   @default("OWNER")
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
+  role      String             @default("OWNER")
+  createdAt DateTime           @default(now())
+  updatedAt DateTime           @updatedAt
   pets      Pet[]
   family    FamilyMember[]
   orders    MarketplaceOrder[]
 }
 
 model Pet {
-  id           Int              @id @default(autoincrement())
+  id           Int             @id @default(autoincrement())
   name         String
-  species      String           @default("Dog")
+  species      String          @default("Dog")
   breed        String
   dob          DateTime?
-  gender       String           @default("Unknown")
-  weight       Float            @default(5.0)
+  gender       String          @default("Unknown")
+  weight       Float           @default(5.0)
   photoUrl     String?
   microchipId  String?
-  isActive     Boolean          @default(true)
+  safeLat      Float           @default(13.0827)
+  safeLng      Float           @default(80.2707)
+  safeRadiusKm Float           @default(0.5)
+  isActive     Boolean         @default(true)
   ownerId      String?
-  owner        User?            @relation(fields: [ownerId], references: [id])
-  createdAt    DateTime         @default(now())
-  updatedAt    DateTime         @updatedAt
+  owner        User?           @relation(fields: [ownerId], references: [id])
+  createdAt    DateTime        @default(now())
+  updatedAt    DateTime        @updatedAt
   telemetry    TelemetryLog[]
   feedings     FeedingLog[]
   weights      WeightRecord[]

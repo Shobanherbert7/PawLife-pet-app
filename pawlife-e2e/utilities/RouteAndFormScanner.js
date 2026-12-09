@@ -22,10 +22,23 @@ class RouteAndFormScanner {
       return this.getFallbackRules();
     }
 
-    const files = fs.readdirSync(targetDir).filter(f => f.endsWith('.jsx') || f.endsWith('.tsx') || f.endsWith('.js'));
+    const collectSourceFiles = (dir) => {
+      let collected = [];
+      for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+        const fullPath = path.join(dir, entry.name);
+        if (entry.isDirectory()) {
+          collected = collected.concat(collectSourceFiles(fullPath));
+        } else if (entry.name.endsWith('.jsx') || entry.name.endsWith('.tsx') || entry.name.endsWith('.js')) {
+          collected.push(fullPath);
+        }
+      }
+      return collected;
+    };
 
-    files.forEach(file => {
-      const filePath = path.join(targetDir, file);
+    const files = collectSourceFiles(targetDir);
+
+    files.forEach(filePath => {
+      const file = path.relative(targetDir, filePath);
       const content = fs.readFileSync(filePath, 'utf-8');
 
       // 1. Discover Navigation Routes & Tabs

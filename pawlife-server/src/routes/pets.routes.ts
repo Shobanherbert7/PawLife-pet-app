@@ -1,11 +1,17 @@
 import { Router, Request, Response } from 'express';
-import { PrismaClient } from '@prisma/client';
+import { prisma } from '../lib/prisma';
+import {
+  createPetSchema,
+  geofenceUpdateSchema,
+  handleRouteError,
+  parsePositiveIntId,
+  updatePetSchema,
+} from '../utils/validation';
 
 const router = Router();
-const prisma = new PrismaClient();
 
 // GET all active pets
-router.get('/', async (req: Request, res: Response) => {
+router.get('/', async (_req: Request, res: Response) => {
   try {
     const pets = await prisma.pet.findMany({
       where: { isActive: true },
@@ -19,14 +25,19 @@ router.get('/', async (req: Request, res: Response) => {
     });
     res.json(pets);
   } catch (error) {
-    res.status(500).json({ error: 'Failed to retrieve pets', details: error });
+    handleRouteError(res, 'Failed to retrieve pets', error);
   }
 });
 
 // GET pet by ID with detailed health history
 router.get('/:id', async (req: Request, res: Response) => {
+  const petId = parsePositiveIntId(req.params.id);
+  if (!petId) {
+    res.status(400).json({ error: 'Invalid pet ID' });
+    return;
+  }
+
   try {
-    const petId = parseInt(req.params.id);
     const pet = await prisma.pet.findUnique({
       where: { id: petId },
       include: {
@@ -38,90 +49,126 @@ router.get('/:id', async (req: Request, res: Response) => {
       },
     });
 
-    if (!pet) {
-      return res.status(404).json({ error: 'Pet not found' });
+    if (!pet || !pet.isActive) {
+      res.status(404).json({ error: 'Pet not found' });
+      return;
     }
     res.json(pet);
   } catch (error) {
-    res.status(500).json({ error: 'Failed to retrieve pet', details: error });
+    handleRouteError(res, 'Failed to retrieve pet', error);
   }
 });
 
-// CREATE a new pet profile
+// CREATE a new pet profile + initial telemetry
 router.post('/', async (req: Request, res: Response) => {
   try {
-    const { name, breed, species = 'Dog', weight = 5.0, photoUrl, microchipId, ownerId } = req.body;
-    
-    if (!name || !breed) {
-      return res.status(400).json({ error: 'Name and breed are required fields' });
-    }
+    const payload = createPetSchema.parse(req.body);
 
-    const newPet = await prisma.pet.create({
-      data: {
-        name,
-        breed,
-        species,
-        weight: parseFloat(weight.toString()) || 5.0,
-        photoUrl: photoUrl || 'https://images.unsplash.com/photo-1552053831-71594a27632d',
-        microchipId: microchipId || null,
-        ownerId: ownerId || null,
-      },
-    });
+    const newPet = await prisma.$transaction(async (tx) => {
+      const created = await tx.pet.create({
+        data: {
+          name: payload.name,
+          breed: payload.breed,
+          species: payload.species,
+          weight: payload.weight,
+          photoUrl: payload.photoUrl ?? 'https://images.unsplash.com/photo-1552053831-71594a27632d',
+          microchipId: payload.microchipId ?? null,
+          ownerId: payload.ownerId ?? null,
+          safeLat: payload.safeLat ?? 13.0827,
+          safeLng: payload.safeLng ?? 80.2707,
+          safeRadiusKm: payload.safeRadiusKm ?? 0.5,
+        },
+      });
 
-    // Seed initial telemetry for instant dashboard readiness
-    await prisma.telemetryLog.create({
-      data: {
-        petId: newPet.id,
-        bpm: 84,
-        bodyTemp: 38.6,
-        steps: 1240,
-        battery: 98,
-        latitude: 13.0827,
-        longitude: 80.2707,
-        isSafe: true,
-      },
+      await tx.telemetryLog.create({
+        data: {
+          petId: created.id,
+          bpm: 84,
+          bodyTemp: 38.6,
+          steps: 1240,
+          battery: 98,
+          latitude: created.safeLat,
+          longitude: created.safeLng,
+          isSafe: true,
+        },
+      });
+
+      return created;
     });
 
     res.status(201).json(newPet);
   } catch (error) {
-    res.status(500).json({ error: 'Failed to create pet', details: error });
+    handleRouteError(res, 'Failed to create pet', error);
   }
 });
 
 // UPDATE a pet profile
 router.put('/:id', async (req: Request, res: Response) => {
-  try {
-    const petId = parseInt(req.params.id);
-    const { name, breed, weight, photoUrl, microchipId } = req.body;
+  const petId = parsePositiveIntId(req.params.id);
+  if (!petId) {
+    res.status(400).json({ error: 'Invalid pet ID' });
+    return;
+  }
 
+  try {
+    const payload = updatePetSchema.parse(req.body);
+    const updated = await prisma.pet.update({
+      where: { id: petId },
+      data: payload,
+    });
+    res.json(updated);
+  } catch (error) {
+    handleRouteError(res, 'Failed to update pet', error);
+  }
+});
+
+// UPDATE per-pet safe geofence perimeter
+router.put('/:id/geofence', async (req: Request, res: Response) => {
+  const petId = parsePositiveIntId(req.params.id);
+  if (!petId) {
+    res.status(400).json({ error: 'Invalid pet ID' });
+    return;
+  }
+
+  try {
+    const payload = geofenceUpdateSchema.parse(req.body);
     const updated = await prisma.pet.update({
       where: { id: petId },
       data: {
-        ...(name && { name }),
-        ...(breed && { breed }),
-        ...(weight !== undefined && { weight: parseFloat(weight.toString()) }),
-        ...(photoUrl && { photoUrl }),
-        ...(microchipId !== undefined && { microchipId }),
+        safeLat: payload.safeLat,
+        safeLng: payload.safeLng,
+        safeRadiusKm: payload.safeRadiusKm,
+      },
+      select: {
+        id: true,
+        name: true,
+        safeLat: true,
+        safeLng: true,
+        safeRadiusKm: true,
       },
     });
-
     res.json(updated);
   } catch (error) {
-    res.status(500).json({ error: 'Failed to update pet', details: error });
+    handleRouteError(res, 'Failed to update pet geofence', error);
   }
 });
 
 // SOFT DELETE a pet profile
 router.delete('/:id', async (req: Request, res: Response) => {
+  const petId = parsePositiveIntId(req.params.id);
+  if (!petId) {
+    res.status(400).json({ error: 'Invalid pet ID' });
+    return;
+  }
+
   try {
-    const petId = parseInt(req.params.id);
     await prisma.pet.update({
       where: { id: petId },
       data: { isActive: false },
     });
     res.json({ success: true, message: 'Pet marked inactive' });
   } catch (error) {
-    res.status(500).json({ error: 'Failed to delete pet', details: error });
+    handleRouteError(res, 'Failed to delete pet', error);
   }
 });
 
