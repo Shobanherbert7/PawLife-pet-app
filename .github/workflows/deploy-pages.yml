@@ -35,6 +35,8 @@ jobs:
           touch dist/.nojekyll
           # SPA routing fallback: copy index.html to 404.html
           cp dist/index.html dist/404.html
+          # Prevent Vercel from trying to build/deploy the static gh-pages branch
+          echo '{"git":{"deploymentEnabled":{"gh-pages":false}}}' > dist/vercel.json
 
       - name: 4. Deploy to GitHub Pages Branch (gh-pages)
         uses: JamesIves/github-pages-deploy-action@v4

@@ -3,6 +3,11 @@
   "framework": "vite",
   "buildCommand": "cd pawlife-web && npm install && npm run build",
   "outputDirectory": "pawlife-web/dist",
+  "git": {
+    "deploymentEnabled": {
+      "gh-pages": false
+    }
+  },
   "rewrites": [
     {
       "source": "/(.*)",
