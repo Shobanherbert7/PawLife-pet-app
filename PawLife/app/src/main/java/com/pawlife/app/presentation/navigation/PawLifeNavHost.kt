@@ -377,19 +377,20 @@ private fun PawLifeBottomNavBar(
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 24.dp, vertical = 24.dp)
-            .clip(RoundedCornerShape(32.dp))
-            .background(com.pawlife.app.presentation.theme.CardDark.copy(alpha = 0.9f))
+            .navigationBarsPadding()
+            .padding(horizontal = 20.dp, vertical = 10.dp)
+            .clip(RoundedCornerShape(28.dp))
+            .background(com.pawlife.app.presentation.theme.CardDark.copy(alpha = 0.95f))
             .border(
                 width = 1.dp,
                 color = Color.White.copy(alpha = 0.1f),
-                shape = RoundedCornerShape(32.dp)
+                shape = RoundedCornerShape(28.dp)
             )
-            .padding(horizontal = 16.dp, vertical = 12.dp)
+            .padding(horizontal = 12.dp, vertical = 10.dp)
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
+            horizontalArrangement = Arrangement.SpaceEvenly,
             verticalAlignment = Alignment.CenterVertically
         ) {
             bottomNavItems.forEach { item ->
@@ -403,7 +404,7 @@ private fun PawLifeBottomNavBar(
                 )
 
                 val animatedBackground by animateColorAsState(
-                    targetValue = if (selected) com.pawlife.app.presentation.theme.Primary.copy(alpha = 0.2f) else Color.Transparent,
+                    targetValue = if (selected) com.pawlife.app.presentation.theme.Primary.copy(alpha = 0.18f) else Color.Transparent,
                     animationSpec = tween(300), label = "bg"
                 )
 
@@ -422,25 +423,27 @@ private fun PawLifeBottomNavBar(
                             }
                         }
                         .background(animatedBackground, CircleShape)
-                        .padding(horizontal = 16.dp, vertical = 8.dp),
+                        .padding(horizontal = 14.dp, vertical = 8.dp),
                     contentAlignment = Alignment.Center
                 ) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
                         Icon(
                             imageVector = item.icon,
                             contentDescription = item.contentDesc,
                             tint = animatedColor,
-                            modifier = Modifier.size(24.dp)
+                            modifier = Modifier.size(22.dp)
                         )
                         AnimatedVisibility(visible = selected) {
                             Text(
                                 text = item.label,
-                                style = MaterialTheme.typography.labelSmall,
+                                style = MaterialTheme.typography.labelMedium,
                                 color = animatedColor,
-                                fontWeight = FontWeight.Bold
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                                softWrap = false
                             )
                         }
                     }

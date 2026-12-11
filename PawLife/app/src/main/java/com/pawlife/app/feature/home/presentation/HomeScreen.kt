@@ -23,10 +23,13 @@ import com.pawlife.app.presentation.components.EmptyState
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import android.widget.Toast
 import com.pawlife.app.presentation.theme.*
 
@@ -59,9 +62,9 @@ fun HomeScreen(
     LazyColumn(
         modifier = Modifier
             .fillMaxSize()
-            .padding(horizontal = 24.dp),
-        contentPadding = PaddingValues(top = 48.dp, bottom = 120.dp),
-        verticalArrangement = Arrangement.spacedBy(24.dp)
+            .padding(horizontal = 20.dp),
+        contentPadding = PaddingValues(top = 16.dp, bottom = 28.dp),
+        verticalArrangement = Arrangement.spacedBy(18.dp)
     ) {
         item {
             HeaderSection(onNavigateToSettings, onNavigateToNotifications)
@@ -118,33 +121,69 @@ fun HomeScreen(
                 modifier = Modifier
                     .fillMaxWidth()
                     .bounceClick { onNavigateToMarketplace() }
+                    .border(1.dp, Warning.copy(alpha = 0.2f), RoundedCornerShape(20.dp))
                     .premiumShadow(color = Warning, alpha = 0.12f, shadowBlurRadius = 24.dp),
                 shape = RoundedCornerShape(20.dp),
                 colors = CardDefaults.cardColors(containerColor = CardDark)
             ) {
                 Row(
-                    modifier = Modifier.padding(16.dp).fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
+                    modifier = Modifier
+                        .padding(horizontal = 16.dp, vertical = 14.dp)
+                        .fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                    Row(
+                        modifier = Modifier
+                            .weight(1f)
+                            .padding(end = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
                         Box(
-                            modifier = Modifier.size(44.dp).background(Warning.copy(alpha = 0.15f), CircleShape),
+                            modifier = Modifier
+                                .size(42.dp)
+                                .background(Warning.copy(alpha = 0.15f), CircleShape),
                             contentAlignment = Alignment.Center
                         ) {
-                            Icon(Icons.Default.ShoppingBag, contentDescription = "Pantry", tint = Warning, modifier = Modifier.size(22.dp))
+                            Icon(Icons.Default.ShoppingBag, contentDescription = "Pantry", tint = Warning, modifier = Modifier.size(20.dp))
                         }
-                        Column {
-                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                Text("Smart Pantry Alert", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = SlateLight)
+                        Column(modifier = Modifier.weight(1f)) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Text(
+                                    text = "Smart Pantry",
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = SlateLight,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f, fill = false)
+                                )
                                 Surface(
                                     shape = RoundedCornerShape(6.dp),
                                     color = Warning.copy(alpha = 0.2f)
                                 ) {
-                                    Text("18% Low", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, color = Warning, modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp))
+                                    Text(
+                                        text = "18% Low",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = FontWeight.Bold,
+                                        color = Warning,
+                                        maxLines = 1,
+                                        softWrap = false,
+                                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                                    )
                                 }
                             }
-                            Text("Royal Canin Kibble (~3 days left)", style = MaterialTheme.typography.labelMedium, color = SlateSubtle)
+                            Spacer(modifier = Modifier.height(2.dp))
+                            Text(
+                                text = "Royal Canin Kibble (~3d left)",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = SlateSubtle,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
                         }
                     }
 
@@ -152,9 +191,15 @@ fun HomeScreen(
                         onClick = onNavigateToMarketplace,
                         shape = RoundedCornerShape(12.dp),
                         colors = ButtonDefaults.buttonColors(containerColor = Warning, contentColor = Color.Black),
-                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp)
+                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp)
                     ) {
-                        Text("Reorder", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
+                        Text(
+                            text = "Reorder",
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            softWrap = false
+                        )
                     }
                 }
             }
@@ -163,7 +208,10 @@ fun HomeScreen(
         item {
             Text("Quick Actions", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = SlateLight)
             Spacer(modifier = Modifier.height(12.dp))
-            LazyRow(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+            LazyRow(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
                 item { ActionPill("Passport", Icons.Default.MedicalServices, Warning) {
                     onNavigateToPassport(if (currentPetId == -1L) 1L else currentPetId)
                 } }
@@ -221,61 +269,80 @@ fun HeaderSection(onSettingsClick: () -> Unit, onNotificationsClick: () -> Unit)
 
 @Composable
 fun PetDashboardCard(pet: PetEntity, onClick: () -> Unit) {
+    val cleanName = pet.name.trim().ifEmpty { "Max" }.replaceFirstChar { it.uppercase() }
+    val cleanBreed = pet.breed.trim().ifEmpty { "Dog" }
+        .split(Regex("\\s+"))
+        .joinToString(" ") { word -> word.replaceFirstChar { it.uppercase() } }
+
     Card(
         modifier = Modifier
             .fillMaxWidth()
-            .height(200.dp)
+            .heightIn(min = 160.dp)
+            .border(1.dp, Primary.copy(alpha = 0.25f), RoundedCornerShape(24.dp))
             .bounceClick { onClick() },
         shape = RoundedCornerShape(24.dp),
         colors = CardDefaults.cardColors(containerColor = CardDark)
     ) {
-        Box(modifier = Modifier.fillMaxSize()) {
+        Box(modifier = Modifier.fillMaxWidth()) {
             Box(
                 modifier = Modifier
-                    .fillMaxSize()
+                    .matchParentSize()
                     .background(
                         Brush.verticalGradient(
-                            colors = listOf(Primary.copy(alpha = 0.5f), CardDark),
+                            colors = listOf(Primary.copy(alpha = 0.45f), CardDark),
                             startY = 0f,
-                            endY = 500f
+                            endY = 460f
                         )
                     )
             )
             
-            Column(
+            Row(
                 modifier = Modifier
-                    .fillMaxSize()
-                    .padding(24.dp),
-                verticalArrangement = Arrangement.Center
+                    .fillMaxWidth()
+                    .padding(horizontal = 20.dp, vertical = 24.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .padding(end = 16.dp)
                 ) {
-                    Column {
-                        Text("${pet.name} is Happy 😊", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold, color = SlateLight)
-                        Spacer(modifier = Modifier.height(4.dp))
-                        Text("${pet.breed} • ${pet.weight} kg", style = MaterialTheme.typography.bodyMedium, color = SlateSubtle)
-                    }
-                    
-                    Box(
-                        contentAlignment = Alignment.Center,
-                        modifier = Modifier
-                            .size(80.dp)
-                            .background(Success.copy(alpha = 0.2f), CircleShape)
-                    ) {
-                        CircularProgressIndicator(
-                            progress = { 0.94f },
-                            modifier = Modifier.fillMaxSize(),
-                            color = Success,
-                            trackColor = Color.Transparent,
-                            strokeWidth = 6.dp
-                        )
-                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                            Text("94%", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = Success)
-                            Text("Health", style = MaterialTheme.typography.labelSmall, color = Success)
-                        }
+                    Text(
+                        text = "$cleanName is Happy 😊",
+                        style = MaterialTheme.typography.headlineSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = SlateLight,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Text(
+                        text = "$cleanBreed • ${pet.weight} kg",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = SlateSubtle,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier
+                        .size(84.dp)
+                        .background(Success.copy(alpha = 0.16f), CircleShape)
+                ) {
+                    CircularProgressIndicator(
+                        progress = { 0.94f },
+                        modifier = Modifier.fillMaxSize(),
+                        color = Success,
+                        trackColor = Success.copy(alpha = 0.18f),
+                        strokeWidth = 6.dp,
+                        strokeCap = StrokeCap.Round
+                    )
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text("94%", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = Success)
+                        Text("Health", style = MaterialTheme.typography.labelSmall, color = Success, fontSize = 11.sp)
                     }
                 }
             }
@@ -295,6 +362,7 @@ fun DashboardMetricCard(
     Card(
         modifier = modifier
             .height(100.dp)
+            .border(1.dp, Color.White.copy(alpha = 0.06f), RoundedCornerShape(20.dp))
             .bounceClick { onClick() }
             .premiumShadow(color = color, alpha = 0.1f, shadowBlurRadius = 24.dp),
         shape = RoundedCornerShape(20.dp),
@@ -304,11 +372,11 @@ fun DashboardMetricCard(
             modifier = Modifier.padding(16.dp).fillMaxSize(),
             verticalArrangement = Arrangement.SpaceBetween
         ) {
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                 Icon(icon, contentDescription = title, tint = color)
-                Text(value, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = SlateLight)
+                Text(value, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = SlateLight, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
-            Text(title, style = MaterialTheme.typography.labelMedium, color = SlateSubtle)
+            Text(title, style = MaterialTheme.typography.labelMedium, color = SlateSubtle, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
     }
 }
@@ -320,12 +388,19 @@ fun ActionPill(title: String, icon: ImageVector, color: Color, onClick: () -> Un
             .bounceClick { onClick() }
             .background(CardDark, RoundedCornerShape(16.dp))
             .border(1.dp, color.copy(alpha = 0.3f), RoundedCornerShape(16.dp))
-            .padding(horizontal = 20.dp, vertical = 12.dp),
+            .padding(horizontal = 16.dp, vertical = 11.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Icon(icon, contentDescription = title, tint = color, modifier = Modifier.size(20.dp))
+        Icon(icon, contentDescription = title, tint = color, modifier = Modifier.size(18.dp))
         Spacer(modifier = Modifier.width(8.dp))
-        Text(title, style = MaterialTheme.typography.labelLarge, color = SlateLight, fontWeight = FontWeight.Bold)
+        Text(
+            text = title,
+            style = MaterialTheme.typography.labelLarge,
+            color = SlateLight,
+            fontWeight = FontWeight.Bold,
+            maxLines = 1,
+            softWrap = false
+        )
     }
 }
 
@@ -364,11 +439,17 @@ fun ActivityRow(title: String, subtitle: String, time: String, icon: ImageVector
         modifier = Modifier
             .fillMaxWidth()
             .background(CardDark, RoundedCornerShape(16.dp))
+            .border(1.dp, Color.White.copy(alpha = 0.05f), RoundedCornerShape(16.dp))
             .padding(16.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
+        Row(
+            modifier = Modifier
+                .weight(1f)
+                .padding(end = 12.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
             Box(
                 modifier = Modifier
                     .size(40.dp)
@@ -377,12 +458,12 @@ fun ActivityRow(title: String, subtitle: String, time: String, icon: ImageVector
             ) {
                 Icon(icon, contentDescription = title, tint = color, modifier = Modifier.size(20.dp))
             }
-            Spacer(modifier = Modifier.width(16.dp))
-            Column {
-                Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = SlateLight)
-                Text(subtitle, style = MaterialTheme.typography.bodySmall, color = SlateSubtle)
+            Spacer(modifier = Modifier.width(12.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = SlateLight, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(subtitle, style = MaterialTheme.typography.bodySmall, color = SlateSubtle, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
-        Text(time, style = MaterialTheme.typography.labelSmall, color = SlateSubtle)
+        Text(time, style = MaterialTheme.typography.labelSmall, color = SlateSubtle, maxLines = 1, softWrap = false)
     }
 }
