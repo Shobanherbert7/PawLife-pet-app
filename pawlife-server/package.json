@@ -8,6 +8,8 @@
     "build": "tsc",
     "start": "node dist/server.js",
     "db:push": "prisma db push",
+    "db:push:postgres": "prisma db push --schema=prisma/schema.postgres.prisma",
+    "db:generate:postgres": "prisma generate --schema=prisma/schema.postgres.prisma",
     "db:studio": "prisma studio",
     "db:seed": "ts-node-dev --transpile-only src/seed.ts"
   },

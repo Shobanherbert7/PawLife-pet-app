@@ -4,8 +4,8 @@ services:
     runtime: node
     rootDir: pawlife-server
     plan: free
-    buildCommand: npm ci --include=dev && ./node_modules/.bin/prisma generate && npm run build
-    startCommand: ./node_modules/.bin/prisma db push --accept-data-loss && node dist/seed.js && npm start
+    buildCommand: npm ci --include=dev && ./node_modules/.bin/prisma generate --schema=prisma/schema.postgres.prisma && npm run build
+    startCommand: ./node_modules/.bin/prisma db push --schema=prisma/schema.postgres.prisma --accept-data-loss && node dist/seed.js && npm start
     healthCheckPath: /api/health
     envVars:
       - key: NODE_ENV
@@ -13,10 +13,18 @@ services:
       - key: PORT
         value: 4000
       - key: DATABASE_URL
-        value: file:./pawlife.db
+        fromDatabase:
+          name: pawlife-db
+          property: connectionString
       - key: CORS_ORIGIN
         value: https://pawlife-pet-app.vercel.app,https://shobanherbert7.github.io
       - key: API_AUTH_REQUIRED
         value: false
       - key: ENABLE_TELEMETRY_SIMULATOR
         value: true
+
+databases:
+  - name: pawlife-db
+    plan: free
+    databaseName: pawlife
+    user: pawlife
