@@ -1,0 +1,1 @@
+import{g as e}from"./vendor-firebase-firestore-z14jshfd.js";import"./vendor-firebase-auth-CAPA_I6b.js";e(`firebase`,`13.0.0`,`app`);
