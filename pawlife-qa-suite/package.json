@@ -1,0 +1,25 @@
+{
+  "name": "pawlife-qa-suite",
+  "version": "1.0.0",
+  "description": "PawLife Unified Enterprise QA Automation Suite (8 Suites x 500 Tests = 4,000 Tests) with ExcelJS Reporting",
+  "private": true,
+  "scripts": {
+    "test:selenium": "node lib/runMochaSuite.js selenium-web",
+    "test:appium": "node lib/runMochaSuite.js appium-android",
+    "test:unit": "node lib/runMochaSuite.js unit-api",
+    "test:validation": "node lib/runMochaSuite.js validation",
+    "test:deployment": "node lib/runMochaSuite.js deployment",
+    "test:load": "node lib/runMochaSuite.js load",
+    "test:vulnerability": "node lib/runMochaSuite.js vulnerability",
+    "test:full-e2e": "node lib/runMochaSuite.js full-e2e",
+    "compile:master": "node lib/compileMasterReport.js",
+    "test:all": "node lib/runAllLocal.js"
+  },
+  "dependencies": {
+    "chai": "^4.3.10",
+    "exceljs": "^4.4.0",
+    "mocha": "^10.7.3",
+    "selenium-webdriver": "^4.25.0",
+    "ws": "^8.18.0"
+  }
+}

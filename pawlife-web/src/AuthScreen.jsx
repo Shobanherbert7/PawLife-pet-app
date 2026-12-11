@@ -141,7 +141,7 @@ export default function AuthScreen({ onLogin }) {
       setErrorMsg('Please enter both email and password.');
       return;
     }
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) {
+    if (!/^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$/.test(email.trim()) || email.includes('..')) {
       setErrorMsg('Please enter a valid email address.');
       return;
     }

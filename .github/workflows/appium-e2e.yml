@@ -1,10 +1,6 @@
 name: Enterprise Appium Android E2E Automation
 
 on:
-  push:
-    branches: [ main, master, develop ]
-  pull_request:
-    branches: [ main, master ]
   workflow_dispatch:
 
 jobs:

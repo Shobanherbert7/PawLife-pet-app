@@ -1,10 +1,6 @@
 name: Enterprise Selenium E2E Test Automation
 
 on:
-  push:
-    branches: [ main, master, develop ]
-  pull_request:
-    branches: [ main, master ]
   workflow_dispatch:
     inputs:
       browser:

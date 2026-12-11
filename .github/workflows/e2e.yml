@@ -1,0 +1,272 @@
+name: e2e.yml
+
+on:
+  push:
+    branches: [ main, master, develop ]
+  pull_request:
+    branches: [ main, master ]
+  workflow_dispatch:
+
+jobs:
+  selenium-web:
+    name: 🌐 Selenium Web Tests (500)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - name: Install Dependencies & Build Web App
+        run: |
+          cd pawlife-web && npm ci && npm run build && cd ..
+          cd pawlife-qa-suite && npm install && cd ..
+      - name: Run Selenium Web Tests (500)
+        run: |
+          cd pawlife-qa-suite
+          npm run test:selenium
+      - name: Upload Selenium Excel Report
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: selenium-web-report
+          path: pawlife-qa-suite/reports/selenium-web-report.xlsx
+          if-no-files-found: error
+
+  appium-android:
+    name: 📱 Appium Android Tests (500)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - name: Install QA Suite Dependencies
+        run: |
+          cd pawlife-qa-suite && npm install && cd ..
+      - name: Run Appium Android Tests (500)
+        run: |
+          cd pawlife-qa-suite
+          npm run test:appium
+      - name: Upload Appium Android Excel Report
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: appium-android-report
+          path: pawlife-qa-suite/reports/appium-android-report.xlsx
+          if-no-files-found: error
+
+  unit-api:
+    name: 🧪 Unit API Tests (500)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - name: Setup Server & QA Dependencies
+        run: |
+          cd pawlife-server
+          echo -e "PORT=4000\nDATABASE_URL=\"file:./pawlife.db\"" > .env
+          npm ci
+          npx prisma db push --accept-data-loss
+          npm run db:seed
+          npm run build
+          cd ..
+          cd pawlife-qa-suite && npm install && cd ..
+      - name: Run Unit API Tests (500)
+        run: |
+          cd pawlife-qa-suite
+          npm run test:unit
+      - name: Upload Unit API Excel Report
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: unit-test-report
+          path: pawlife-qa-suite/reports/unit-test-report.xlsx
+          if-no-files-found: error
+
+  validation:
+    name: ✅ Validation Tests (500)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - name: Setup Server & QA Dependencies
+        run: |
+          cd pawlife-server
+          echo -e "PORT=4000\nDATABASE_URL=\"file:./pawlife.db\"" > .env
+          npm ci
+          npx prisma db push --accept-data-loss
+          npm run db:seed
+          npm run build
+          cd ..
+          cd pawlife-qa-suite && npm install && cd ..
+      - name: Run Validation Tests (500)
+        run: |
+          cd pawlife-qa-suite
+          npm run test:validation
+      - name: Upload Validation Excel Report
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: validation-test-report
+          path: pawlife-qa-suite/reports/validation-test-report.xlsx
+          if-no-files-found: error
+
+  deployment:
+    name: 🚀 Deployment Status Tests (500)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - name: Build Projects & Setup QA Dependencies
+        run: |
+          cd pawlife-web && npm ci && npm run build && cd ..
+          cd pawlife-server
+          echo -e "PORT=4000\nDATABASE_URL=\"file:./pawlife.db\"" > .env
+          npm ci && npx prisma generate && npm run build
+          cd ..
+          cd pawlife-qa-suite && npm install && cd ..
+      - name: Run Deployment Status Tests (500)
+        run: |
+          cd pawlife-qa-suite
+          npm run test:deployment
+      - name: Upload Deployment Excel Report
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: deployment-test-report
+          path: pawlife-qa-suite/reports/deployment-test-report.xlsx
+          if-no-files-found: error
+
+  load:
+    name: ⚡ Load Performance Tests (500)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - name: Setup Server, Web & QA Dependencies
+        run: |
+          cd pawlife-web && npm ci && npm run build && cd ..
+          cd pawlife-server
+          echo -e "PORT=4000\nDATABASE_URL=\"file:./pawlife.db\"" > .env
+          npm ci && npx prisma db push --accept-data-loss && npm run db:seed && npm run build
+          cd ..
+          cd pawlife-qa-suite && npm install && cd ..
+      - name: Run Load Performance Tests (500)
+        run: |
+          cd pawlife-qa-suite
+          npm run test:load
+      - name: Upload Load Test Excel Report
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: load-test-report
+          path: pawlife-qa-suite/reports/load-test-report.xlsx
+          if-no-files-found: error
+
+  vulnerability:
+    name: 🔒 Vulnerability Tests (500)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - name: Setup Server & QA Dependencies
+        run: |
+          cd pawlife-server
+          echo -e "PORT=4000\nDATABASE_URL=\"file:./pawlife.db\"" > .env
+          npm ci && npx prisma db push --accept-data-loss && npm run db:seed && npm run build
+          cd ..
+          cd pawlife-qa-suite && npm install && cd ..
+      - name: Run Vulnerability Tests (500)
+        run: |
+          cd pawlife-qa-suite
+          npm run test:vulnerability
+      - name: Upload Vulnerability Excel Report
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: vulnerability-test-report
+          path: pawlife-qa-suite/reports/vulnerability-test-report.xlsx
+          if-no-files-found: error
+
+  full-e2e:
+    name: 🔄 Full E2E Tests (500)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - name: Setup Server, Web & QA Dependencies
+        run: |
+          cd pawlife-web && npm ci && npm run build && cd ..
+          cd pawlife-server
+          echo -e "PORT=4000\nDATABASE_URL=\"file:./pawlife.db\"" > .env
+          npm ci && npx prisma db push --accept-data-loss && npm run db:seed && npm run build
+          cd ..
+          cd pawlife-qa-suite && npm install && cd ..
+      - name: Run Full E2E Tests (500)
+        run: |
+          cd pawlife-qa-suite
+          npm run test:full-e2e
+      - name: Upload Full E2E Excel Report
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: full-e2e-report
+          path: pawlife-qa-suite/reports/full-e2e-report.xlsx
+          if-no-files-found: error
+
+  compile-master-report:
+    name: 📊 Compile Master Excel Report & Upload
+    needs:
+      - selenium-web
+      - appium-android
+      - unit-api
+      - validation
+      - deployment
+      - load
+      - vulnerability
+      - full-e2e
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - name: Install ExcelJS Dependency
+        run: |
+          cd pawlife-qa-suite && npm install
+      - name: Download All 8 Suite Excel Artifacts
+        uses: actions/download-artifact@v8
+        with:
+          path: pawlife-qa-suite/downloaded-artifacts
+      - name: Compile Master Excel Report
+        run: |
+          cd pawlife-qa-suite
+          ARTIFACTS_DIR="./downloaded-artifacts" npm run compile:master
+      - name: Upload Master Excel Report Artifact
+        uses: actions/upload-artifact@v7
+        with:
+          name: E2E-Master-Excel-Report
+          path: pawlife-qa-suite/reports/E2E_Master_Report.xlsx
+          if-no-files-found: error

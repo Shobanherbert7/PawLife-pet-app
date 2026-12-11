@@ -1,0 +1,4 @@
+node_modules/
+reports/*.xlsx
+reports/*.db
+downloaded-artifacts/
