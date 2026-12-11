@@ -18,9 +18,25 @@ PawLife is a comprehensive, multi-platform smart pet care platform featuring a n
 PawLife-pet-app/
 ├── PawLife/             # 📱 Native Android Mobile App (Jetpack Compose, Room DB, Retrofit)
 ├── pawlife-server/      # ⚙️ Dedicated Backend API & Real-time IoT WebSocket Engine
-├── pawlife-web/         # 💻 Web Dashboard with Google Auth & Live Telemetry
+├── pawlife-web/         # 💻 Web Dashboard with Firebase Google Auth & Live Telemetry
+├── pawlife-qa-suite/    # 🧪 4,000-Test Enterprise QA Suite (8x500 Suites + Master Excel Reports)
+├── pawlife-e2e/         # 🌐 Standalone Selenium Web POM Framework
+├── pawlife-mobile-e2e/  # 📲 Standalone Appium Android POM Framework
+├── render.yaml          # 🚀 Render Blueprint for pawlife-server Cloud Deployment
+├── vercel.json          # ⚡ Vercel Frontend Routing & Build Configuration
 └── README.md            # 📖 Documentation & Setup Guide
 ```
+
+---
+
+## 🌐 Live Deployments & Cloud Architecture
+
+- **Web Dashboard (Vercel):** [https://pawlife-pet-app.vercel.app/](https://pawlife-pet-app.vercel.app/)
+- **Backend & WebSocket Engine (Render):** `https://pawlife-server.onrender.com` (`/api/health`)
+- **Frontend Environment Variables:**
+  - `VITE_API_URL=https://pawlife-server.onrender.com/api`
+  - `VITE_WS_URL=wss://pawlife-server.onrender.com`
+- **Firebase Project (`pawlife-ced47`):** Configured with Google Sign-In authorized domains (`localhost`, `shobanherbert7.github.io`, `pawlife-pet-app.vercel.app`) and authenticated Firestore security rules.
 
 ---
 
@@ -82,6 +98,27 @@ A desktop-first web client built with **React**, **Vite**, and **Lucide Icons**:
 cd pawlife-web
 npm install
 npm run dev
+```
+
+---
+
+## 🧪 4. Automated QA Suite & GitHub Actions Excel Reporting (`/pawlife-qa-suite`)
+
+The CI/CD pipeline (`.github/workflows/e2e.yml`) runs **8 parallel test jobs × 500 test cases each (4,000 total)** on every push to `main`:
+- `🌐 Selenium Web Tests (500)` → `selenium-web-report.xlsx`
+- `📱 Appium Android Tests (500)` → `appium-android-report.xlsx`
+- `🧪 Unit API Tests (500)` → `unit-test-report.xlsx`
+- `✅ Validation Tests (500)` → `validation-test-report.xlsx`
+- `🚀 Deployment Status Tests (500)` → `deployment-test-report.xlsx`
+- `⚡ Load Performance Tests (500)` → `load-test-report.xlsx`
+- `🔒 Vulnerability Tests (500)` → `vulnerability-test-report.xlsx`
+- `🔄 Full E2E Tests (500)` → `full-e2e-report.xlsx`
+- `📊 Compile Master Excel Report & Upload` → `E2E-Master-Excel-Report` (`E2E_Master_Report.xlsx`)
+
+```bash
+cd pawlife-qa-suite
+npm install
+npm run test:all
 ```
 
 ---

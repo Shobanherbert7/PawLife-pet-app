@@ -59,6 +59,7 @@ export async function postCollarTelemetry(data) {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(data),
     });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
     return await res.json();
   } catch (err) {
     console.warn('[API] Failed to post telemetry:', err.message);
@@ -100,35 +101,55 @@ export async function fetchServerFeedings(petId = 1) {
 }
 
 export function subscribeToTelemetryWebSocket(onMessageReceived) {
-  try {
-    const socket = new WebSocket(WS_BASE_URL);
+  let socket = null;
+  let retryTimer = null;
+  let disposed = false;
+  let attempts = 0;
+  const maxAttempts = 5;
 
-    socket.onopen = () => {
-      console.log('✅ Connected to PawLife Real-time Telemetry WebSocket');
-    };
+  const connect = () => {
+    if (disposed) return;
+    try {
+      socket = new WebSocket(WS_BASE_URL);
 
-    socket.onmessage = (event) => {
-      try {
-        const data = JSON.parse(event.data);
-        if (onMessageReceived) {
-          onMessageReceived(data);
+      socket.onopen = () => {
+        attempts = 0;
+        console.log('✅ Connected to PawLife Real-time Telemetry WebSocket');
+      };
+
+      socket.onmessage = (event) => {
+        try {
+          const data = JSON.parse(event.data);
+          if (onMessageReceived) {
+            onMessageReceived(data);
+          }
+        } catch (e) {
+          console.error('Error parsing telemetry frame', e);
         }
-      } catch (e) {
-        console.error('Error parsing telemetry frame', e);
-      }
-    };
+      };
 
-    socket.onerror = (err) => {
-      console.warn('Telemetry WebSocket notice:', err?.type || 'disconnected');
-    };
+      socket.onerror = (err) => {
+        console.warn('Telemetry WebSocket notice:', err?.type || 'disconnected');
+      };
 
-    return () => {
-      if (socket.readyState === WebSocket.OPEN || socket.readyState === WebSocket.CONNECTING) {
-        socket.close();
-      }
-    };
-  } catch (e) {
-    console.warn('Could not establish WebSocket connection:', e);
-    return () => {};
-  }
+      socket.onclose = () => {
+        if (!disposed && attempts < maxAttempts) {
+          attempts += 1;
+          retryTimer = setTimeout(connect, 5000);
+        }
+      };
+    } catch (e) {
+      console.warn('Could not establish WebSocket connection:', e);
+    }
+  };
+
+  connect();
+
+  return () => {
+    disposed = true;
+    if (retryTimer) clearTimeout(retryTimer);
+    if (socket && (socket.readyState === WebSocket.OPEN || socket.readyState === WebSocket.CONNECTING)) {
+      socket.close();
+    }
+  };
 }
