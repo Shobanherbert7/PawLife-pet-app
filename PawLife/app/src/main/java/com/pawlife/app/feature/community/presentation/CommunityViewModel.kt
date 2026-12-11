@@ -1,8 +1,10 @@
 package com.pawlife.app.feature.community.presentation
 
+import android.content.Context
 import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.storage.FirebaseStorage
 import com.pawlife.app.core.data.db.entity.CommentEntity
@@ -11,7 +13,10 @@ import com.pawlife.app.core.domain.repository.CommunityRepository
 import com.pawlife.app.feature.community.domain.ActiveParkDog
 import com.pawlife.app.feature.community.domain.ParkLocation
 import com.pawlife.app.feature.community.domain.PlaydateCandidate
+import com.pawlife.app.feature.community.domain.PlaydateInviteRecord
 import dagger.hilt.android.lifecycle.HiltViewModel
+import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -19,26 +24,46 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.tasks.await
+import kotlinx.coroutines.withContext
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.File
 import java.util.UUID
 import javax.inject.Inject
 
 @HiltViewModel
 class CommunityViewModel @Inject constructor(
-    private val repository: CommunityRepository
+    private val repository: CommunityRepository,
+    @ApplicationContext private val appContext: Context
 ) : ViewModel() {
 
-    // 1. Social Posts Feed
-    val posts: StateFlow<List<CommunityPostEntity>> = repository.getAllPosts()
-        .stateIn(
-            scope = viewModelScope,
-            started = SharingStarted.WhileSubscribed(5_000),
-            initialValue = emptyList()
-        )
+    private val prefs by lazy {
+        appContext.getSharedPreferences("pawlife_community_prefs", Context.MODE_PRIVATE)
+    }
+
+    private val _localPosts = MutableStateFlow<List<CommunityPostEntity>>(emptyList())
+
+    // 1. Social Posts Feed (merges cloud Firestore posts with local fallback posts)
+    val posts: StateFlow<List<CommunityPostEntity>> = combine(
+        repository.getAllPosts().catch { emit(emptyList()) },
+        _localPosts
+    ) { remote, local ->
+        val merged = LinkedHashMap<String, CommunityPostEntity>()
+        local.forEach { merged[it.id] = it }
+        remote.forEach { merged[it.id] = it }
+        merged.values.sortedByDescending { it.createdAt }
+    }.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5_000),
+        initialValue = emptyList()
+    )
 
     // 2. Sub-Tab Selection (0 = Parks, 1 = Playdates, 2 = Social Feed)
     private val _selectedTab = MutableStateFlow(0)
@@ -49,7 +74,7 @@ class CommunityViewModel @Inject constructor(
     val energyFilter: StateFlow<String> = _energyFilter.asStateFlow()
 
     // 4. Toast / UI Event Stream
-    private val _eventFlow = MutableSharedFlow<String>()
+    private val _eventFlow = MutableSharedFlow<String>(extraBufferCapacity = 8)
     val eventFlow = _eventFlow.asSharedFlow()
 
     // 5. Initial Dog Parks in Chennai
@@ -163,21 +188,82 @@ class CommunityViewModel @Inject constructor(
     private val _playdates = MutableStateFlow<List<PlaydateCandidate>>(initialPlaydates)
     val playdates: StateFlow<List<PlaydateCandidate>> = _playdates.asStateFlow()
 
+    // 7. Tracked Playdate Invites (persisted locally + synced to Firestore when authenticated)
+    private val _sentInvites = MutableStateFlow<Map<String, PlaydateInviteRecord>>(emptyMap())
+    val sentInvites: StateFlow<Map<String, PlaydateInviteRecord>> = _sentInvites.asStateFlow()
+
     init {
+        loadSavedPlaydateInvites()
         viewModelScope.launch {
-            val currentPosts = repository.getAllPosts().first()
-            if (currentPosts.isEmpty()) {
+            try {
+                val currentPosts = repository.getAllPosts().first()
+                if (currentPosts.isEmpty()) {
+                    seedMockData()
+                }
+            } catch (_: Exception) {
                 seedMockData()
             }
         }
         listenToFirestoreParkCheckIns()
+        listenToFirestorePlaydateInvites()
+    }
+
+    private fun loadSavedPlaydateInvites() {
+        try {
+            val raw = prefs.getString("sent_playdate_invites", null) ?: return
+            val arr = JSONArray(raw)
+            val restored = LinkedHashMap<String, PlaydateInviteRecord>()
+            for (i in 0 until arr.length()) {
+                val obj = arr.getJSONObject(i)
+                val record = PlaydateInviteRecord(
+                    id = obj.optString("id"),
+                    candidateId = obj.optString("candidateId"),
+                    petName = obj.optString("petName"),
+                    breed = obj.optString("breed"),
+                    ownerName = obj.optString("ownerName"),
+                    avatarEmoji = obj.optString("avatarEmoji", "🐶"),
+                    status = obj.optString("status", "Saved on Device"),
+                    sentAtMillis = obj.optLong("sentAtMillis", System.currentTimeMillis())
+                )
+                if (record.candidateId.isNotBlank()) {
+                    restored[record.candidateId] = record
+                }
+            }
+            _sentInvites.value = restored
+        } catch (_: Exception) {
+            // Ignore corrupted cache
+        }
+    }
+
+    private fun persistPlaydateInvitesLocally(invites: Map<String, PlaydateInviteRecord>) {
+        try {
+            val arr = JSONArray()
+            invites.values.forEach { rec ->
+                arr.put(
+                    JSONObject().apply {
+                        put("id", rec.id)
+                        put("candidateId", rec.candidateId)
+                        put("petName", rec.petName)
+                        put("breed", rec.breed)
+                        put("ownerName", rec.ownerName)
+                        put("avatarEmoji", rec.avatarEmoji)
+                        put("status", rec.status)
+                        put("sentAtMillis", rec.sentAtMillis)
+                    }
+                )
+            }
+            prefs.edit().putString("sent_playdate_invites", arr.toString()).apply()
+        } catch (_: Exception) {
+            // Ignore cache write errors
+        }
     }
 
     private fun listenToFirestoreParkCheckIns() {
         try {
             val db = FirebaseFirestore.getInstance()
             db.collection("park_checkins")
-                .addSnapshotListener { snapshot, _ ->
+                .addSnapshotListener { snapshot, error ->
+                    if (error != null) return@addSnapshotListener
                     if (snapshot != null && !snapshot.isEmpty) {
                         val checkinMap = snapshot.documents.associate { doc ->
                             doc.id to ((doc.get("isCheckedIn") as? Boolean) ?: false)
@@ -190,7 +276,37 @@ class CommunityViewModel @Inject constructor(
                         }
                     }
                 }
-        } catch (e: Exception) {
+        } catch (_: Exception) {
+            // Offline / unauthenticated fallback
+        }
+    }
+
+    private fun listenToFirestorePlaydateInvites() {
+        try {
+            val uid = FirebaseAuth.getInstance().currentUser?.uid ?: return
+            FirebaseFirestore.getInstance()
+                .collection("playdate_invites")
+                .whereEqualTo("senderUid", uid)
+                .addSnapshotListener { snapshot, error ->
+                    if (error != null || snapshot == null) return@addSnapshotListener
+                    val cloudMap = LinkedHashMap<String, PlaydateInviteRecord>(_sentInvites.value)
+                    snapshot.documents.forEach { doc ->
+                        val cid = doc.getString("candidateId") ?: return@forEach
+                        cloudMap[cid] = PlaydateInviteRecord(
+                            id = doc.id,
+                            candidateId = cid,
+                            petName = doc.getString("petName") ?: "",
+                            breed = doc.getString("breed") ?: "",
+                            ownerName = doc.getString("ownerName") ?: "",
+                            avatarEmoji = doc.getString("avatarEmoji") ?: "🐶",
+                            status = doc.getString("status") ?: "Cloud Synced",
+                            sentAtMillis = doc.getLong("sentAtMillis") ?: System.currentTimeMillis()
+                        )
+                    }
+                    _sentInvites.value = cloudMap
+                    persistPlaydateInvitesLocally(cloudMap)
+                }
+        } catch (_: Exception) {
             // Offline fallback
         }
     }
@@ -205,7 +321,7 @@ class CommunityViewModel @Inject constructor(
 
     fun toggleParkCheckIn(parkId: String, petName: String = "Max") {
         viewModelScope.launch {
-            val currentPark = _parks.value.find { it.id === parkId } ?: return@launch
+            val currentPark = _parks.value.find { it.id == parkId } ?: return@launch
             val nextState = !currentPark.isUserCheckedIn
 
             _parks.update { list ->
@@ -229,32 +345,120 @@ class CommunityViewModel @Inject constructor(
             _eventFlow.emit(msg)
 
             try {
-                val db = FirebaseFirestore.getInstance()
-                db.collection("park_checkins").document(parkId).set(
-                    mapOf(
-                        "parkId" to parkId,
-                        "parkName" to currentPark.name,
-                        "isCheckedIn" to nextState,
-                        "checkedInPet" to petName,
-                        "updatedAt" to System.currentTimeMillis()
+                FirebaseFirestore.getInstance()
+                    .collection("park_checkins")
+                    .document(parkId)
+                    .set(
+                        mapOf(
+                            "parkId" to parkId,
+                            "parkName" to currentPark.name,
+                            "isCheckedIn" to nextState,
+                            "checkedInPet" to petName,
+                            "updatedAt" to System.currentTimeMillis()
+                        )
                     )
-                )
-            } catch (e: Exception) {
-                // Keep local state
+                    .await()
+            } catch (_: Exception) {
+                // Keep local state without crashing
             }
         }
     }
 
     fun sendPlaydateInvite(candidate: PlaydateCandidate) {
         viewModelScope.launch {
-            _eventFlow.emit("Playdate invitation sent to ${candidate.ownerName} for ${candidate.petName}! 🐾")
+            val now = System.currentTimeMillis()
+            val inviteId = "invite_${candidate.id}_$now"
+            val initialRecord = PlaydateInviteRecord(
+                id = inviteId,
+                candidateId = candidate.id,
+                petName = candidate.petName,
+                breed = candidate.breed,
+                ownerName = candidate.ownerName,
+                avatarEmoji = candidate.avatarEmoji,
+                status = "Sending...",
+                sentAtMillis = now
+            )
+
+            _sentInvites.update { current ->
+                current + (candidate.id to initialRecord)
+            }
+
+            val firebaseUser = FirebaseAuth.getInstance().currentUser
+            var syncedToCloud = false
+            if (firebaseUser != null) {
+                try {
+                    val docId = "${firebaseUser.uid}_${candidate.id}"
+                    FirebaseFirestore.getInstance()
+                        .collection("playdate_invites")
+                        .document(docId)
+                        .set(
+                            mapOf(
+                                "id" to docId,
+                                "candidateId" to candidate.id,
+                                "petName" to candidate.petName,
+                                "breed" to candidate.breed,
+                                "ownerName" to candidate.ownerName,
+                                "avatarEmoji" to candidate.avatarEmoji,
+                                "senderUid" to firebaseUser.uid,
+                                "senderName" to (firebaseUser.displayName ?: "Shoban"),
+                                "status" to "Cloud Synced",
+                                "sentAtMillis" to now
+                            )
+                        )
+                        .await()
+                    syncedToCloud = true
+                } catch (_: Exception) {
+                    syncedToCloud = false
+                }
+            }
+
+            val finalStatus = if (syncedToCloud) "Cloud Synced" else "Saved on Device"
+            val confirmedRecord = initialRecord.copy(status = finalStatus)
+            _sentInvites.update { current ->
+                val updated = current + (candidate.id to confirmedRecord)
+                persistPlaydateInvitesLocally(updated)
+                updated
+            }
+
+            val toastMsg = if (syncedToCloud) {
+                "Verified: Playdate invite sent & synced for ${candidate.petName}! ✓"
+            } else {
+                "Playdate invite saved for ${candidate.petName} (sign in for cloud delivery)."
+            }
+            _eventFlow.emit(toastMsg)
+        }
+    }
+
+    fun withdrawPlaydateInvite(candidateId: String) {
+        viewModelScope.launch {
+            val existing = _sentInvites.value[candidateId] ?: return@launch
+            _sentInvites.update { current ->
+                val updated = current - candidateId
+                persistPlaydateInvitesLocally(updated)
+                updated
+            }
+            _eventFlow.emit("Withdrew playdate invite for ${existing.petName}.")
+
+            val firebaseUser = FirebaseAuth.getInstance().currentUser
+            if (firebaseUser != null) {
+                try {
+                    val docId = "${firebaseUser.uid}_$candidateId"
+                    FirebaseFirestore.getInstance()
+                        .collection("playdate_invites")
+                        .document(docId)
+                        .delete()
+                        .await()
+                } catch (_: Exception) {
+                    // Already removed locally
+                }
+            }
         }
     }
 
     private suspend fun seedMockData() {
         val mocks = listOf(
             CommunityPostEntity(
-                id = UUID.randomUUID().toString(),
+                id = "seed_post_1",
                 authorId = "user_1",
                 authorName = "Sarah Jenkins",
                 authorAvatarUrl = "https://images.unsplash.com/photo-1438761681033-6461ffad8d80",
@@ -268,7 +472,7 @@ class CommunityViewModel @Inject constructor(
                 isLikedByMe = false
             ),
             CommunityPostEntity(
-                id = UUID.randomUUID().toString(),
+                id = "seed_post_2",
                 authorId = "user_2",
                 authorName = "David Smith",
                 authorAvatarUrl = "https://images.unsplash.com/photo-1500648767791-00dcc994a43e",
@@ -282,7 +486,7 @@ class CommunityViewModel @Inject constructor(
                 isLikedByMe = false
             ),
             CommunityPostEntity(
-                id = UUID.randomUUID().toString(),
+                id = "seed_post_3",
                 authorId = "user_3",
                 authorName = "Emily Chen",
                 authorAvatarUrl = "https://images.unsplash.com/photo-1494790108377-be9c29b29330",
@@ -296,40 +500,82 @@ class CommunityViewModel @Inject constructor(
                 isLikedByMe = true
             )
         )
-        try {
-            repository.insertPosts(mocks)
-        } catch (e: Exception) {
-            e.printStackTrace()
+
+        _localPosts.update { current ->
+            if (current.isEmpty()) mocks else current
+        }
+
+        if (FirebaseAuth.getInstance().currentUser != null) {
+            try {
+                repository.insertPosts(mocks)
+            } catch (_: Exception) {
+                // Local posts already populated safely
+            }
         }
     }
 
     fun toggleLike(postId: String, isLiked: Boolean) {
         viewModelScope.launch {
             val amount = if (isLiked) -1 else 1
-            repository.updateLike(postId, amount, !isLiked)
+            _localPosts.update { list ->
+                list.map { post ->
+                    if (post.id == postId) {
+                        post.copy(likes = maxOf(0, post.likes + amount), isLikedByMe = !isLiked)
+                    } else post
+                }
+            }
+            try {
+                repository.updateLike(postId, amount, !isLiked)
+            } catch (_: Exception) {
+                // Keep UI responsive without crashing if offline or permission-restricted
+            }
+        }
+    }
+
+    private suspend fun copyPhotoLocally(sourceUri: Uri): String? = withContext(Dispatchers.IO) {
+        try {
+            val photosDir = File(appContext.filesDir, "community_photos").apply { mkdirs() }
+            val destFile = File(photosDir, "${UUID.randomUUID()}.jpg")
+            appContext.contentResolver.openInputStream(sourceUri)?.use { input ->
+                destFile.outputStream().use { output ->
+                    input.copyTo(output)
+                }
+            } ?: return@withContext null
+            Uri.fromFile(destFile).toString()
+        } catch (_: Exception) {
+            null
         }
     }
 
     fun addPost(content: String, imageUri: Uri? = null) {
         viewModelScope.launch {
-            var uploadedUrl: String? = null
+            val firebaseUser = FirebaseAuth.getInstance().currentUser
+            var resolvedImageUrl: String? = null
+
             if (imageUri != null) {
-                try {
-                    val ref = FirebaseStorage.getInstance().reference.child("community_posts/${UUID.randomUUID()}")
-                    ref.putFile(imageUri).await()
-                    uploadedUrl = ref.downloadUrl.await().toString()
-                } catch (e: Exception) {
-                    e.printStackTrace()
+                // Always copy locally first so temporary Photo Picker permissions never fail
+                val localCopyUri = copyPhotoLocally(imageUri)
+                resolvedImageUrl = localCopyUri ?: imageUri.toString()
+
+                if (firebaseUser != null) {
+                    try {
+                        val ref = FirebaseStorage.getInstance().reference
+                            .child("community_posts/${firebaseUser.uid}/${UUID.randomUUID()}.jpg")
+                        ref.putFile(imageUri).await()
+                        resolvedImageUrl = ref.downloadUrl.await().toString()
+                    } catch (_: Exception) {
+                        // Fall back cleanly to the persistent local image copy
+                    }
                 }
             }
 
             val newPost = CommunityPostEntity(
                 id = UUID.randomUUID().toString(),
-                authorId = "current_user",
-                authorName = "Shoban",
-                authorAvatarUrl = null,
-                content = content,
-                imageUrls = uploadedUrl,
+                authorId = firebaseUser?.uid ?: "local_user",
+                authorName = firebaseUser?.displayName?.takeIf { it.isNotBlank() } ?: "Shoban",
+                authorAvatarUrl = firebaseUser?.photoUrl?.toString(),
+                content = content.ifBlank { "Shared a pet moment!" },
+                imageUrls = resolvedImageUrl,
                 petId = null,
                 likes = 0,
                 commentsCount = 0,
@@ -337,23 +583,46 @@ class CommunityViewModel @Inject constructor(
                 createdAt = System.currentTimeMillis(),
                 isLikedByMe = false
             )
-            repository.insertPosts(listOf(newPost))
+
+            _localPosts.update { current -> listOf(newPost) + current }
+
+            var syncedToCloud = false
+            if (firebaseUser != null) {
+                try {
+                    repository.insertPosts(listOf(newPost))
+                    syncedToCloud = true
+                } catch (_: Exception) {
+                    syncedToCloud = false
+                }
+            }
+
+            val toastMsg = when {
+                syncedToCloud -> "Posted to BarkConnect Social Feed! 🐾"
+                firebaseUser == null -> "Posted on device! Sign in with Google/Email for cloud sync."
+                else -> "Posted on device (offline/cloud rules pending)."
+            }
+            _eventFlow.emit(toastMsg)
         }
     }
 
     fun getCommentsForPost(postId: String): Flow<List<CommentEntity>> {
-        return repository.getCommentsForPost(postId)
+        return repository.getCommentsForPost(postId).catch { emit(emptyList()) }
     }
 
     fun addComment(postId: String, text: String) {
         viewModelScope.launch {
+            val firebaseUser = FirebaseAuth.getInstance().currentUser
             val comment = CommentEntity(
                 postId = postId,
-                authorId = "current_user",
-                authorName = "Shoban",
+                authorId = firebaseUser?.uid ?: "local_user",
+                authorName = firebaseUser?.displayName?.takeIf { it.isNotBlank() } ?: "Shoban",
                 text = text
             )
-            repository.addComment(comment)
+            try {
+                repository.addComment(comment)
+            } catch (_: Exception) {
+                _eventFlow.emit("Could not sync comment (sign in with Google/Email first).")
+            }
         }
     }
 }

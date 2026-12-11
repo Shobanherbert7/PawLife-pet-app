@@ -3,7 +3,7 @@ package com.pawlife.app.feature.community.domain
 data class ActiveParkDog(
     val petName: String = "",
     val breed: String = "",
-    val avatarEmoji: String = "🐕",
+    val avatarEmoji: String = "🐶",
     val checkedInAgo: String = "Just now",
     val ownerName: String = "Community Member"
 )
@@ -32,4 +32,15 @@ data class PlaydateCandidate(
     val ownerName: String = "",
     val avatarEmoji: String = "🐶",
     val isVerifiedVaccinated: Boolean = true
+)
+
+data class PlaydateInviteRecord(
+    val id: String = "",
+    val candidateId: String = "",
+    val petName: String = "",
+    val breed: String = "",
+    val ownerName: String = "",
+    val avatarEmoji: String = "🐶",
+    val status: String = "Sent",
+    val sentAtMillis: Long = System.currentTimeMillis()
 )

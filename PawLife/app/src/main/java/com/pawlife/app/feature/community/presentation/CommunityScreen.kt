@@ -12,6 +12,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -81,6 +83,10 @@ import com.pawlife.app.core.data.db.entity.CommunityPostEntity
 import com.pawlife.app.feature.community.domain.ActiveParkDog
 import com.pawlife.app.feature.community.domain.ParkLocation
 import com.pawlife.app.feature.community.domain.PlaydateCandidate
+import com.pawlife.app.feature.community.domain.PlaydateInviteRecord
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 import com.pawlife.app.presentation.theme.CardDark
 import com.pawlife.app.presentation.theme.Primary
 import com.pawlife.app.presentation.theme.Secondary
@@ -98,6 +104,7 @@ fun CommunityScreen(
     val posts by viewModel.posts.collectAsState()
     val parks by viewModel.parks.collectAsState()
     val playdates by viewModel.playdates.collectAsState()
+    val sentInvites by viewModel.sentInvites.collectAsState()
     val selectedTab by viewModel.selectedTab.collectAsState()
     val energyFilter by viewModel.energyFilter.collectAsState()
 
@@ -270,6 +277,15 @@ fun CommunityScreen(
                     contentPadding = PaddingValues(horizontal = 20.dp, vertical = 12.dp),
                     verticalArrangement = Arrangement.spacedBy(16.dp)
                 ) {
+                    if (sentInvites.isNotEmpty()) {
+                        item {
+                            SentInvitesTrackerCard(
+                                sentInvites = sentInvites.values.sortedByDescending { it.sentAtMillis },
+                                onWithdraw = { cid -> viewModel.withdrawPlaydateInvite(cid) }
+                            )
+                        }
+                    }
+
                     item {
                         Column {
                             Text(
@@ -305,10 +321,12 @@ fun CommunityScreen(
                         energyFilter == "All" || it.energyLevel.equals(energyFilter, ignoreCase = true)
                     }
 
-                    items(filtered) { candidate ->
+                    items(filtered, key = { it.id }) { candidate ->
                         PlaydateCard(
                             candidate = candidate,
-                            onInvite = { viewModel.sendPlaydateInvite(candidate) }
+                            sentInvite = sentInvites[candidate.id],
+                            onInvite = { viewModel.sendPlaydateInvite(candidate) },
+                            onWithdraw = { viewModel.withdrawPlaydateInvite(candidate.id) }
                         )
                     }
 
@@ -324,19 +342,23 @@ fun CommunityScreen(
                     contentPadding = PaddingValues(horizontal = 20.dp, vertical = 12.dp),
                     verticalArrangement = Arrangement.spacedBy(18.dp)
                 ) {
-                    items(posts) { post ->
+                    items(posts, key = { it.id }) { post ->
                         CommunityPostCard(
                             post = post,
                             onLikeClick = { viewModel.toggleLike(post.id, post.isLikedByMe) },
                             onCommentClick = { selectedPostForComments = post.id },
                             onShareClick = {
-                                val sendIntent = Intent().apply {
-                                    action = Intent.ACTION_SEND
-                                    putExtra(Intent.EXTRA_TEXT, "Check out this post on PawLife: ${post.content}")
-                                    type = "text/plain"
+                                try {
+                                    val sendIntent = Intent().apply {
+                                        action = Intent.ACTION_SEND
+                                        putExtra(Intent.EXTRA_TEXT, "Check out this post on PawLife: ${post.content}")
+                                        type = "text/plain"
+                                    }
+                                    val shareIntent = Intent.createChooser(sendIntent, null)
+                                    context.startActivity(shareIntent)
+                                } catch (_: Exception) {
+                                    Toast.makeText(context, "Unable to open share dialog.", Toast.LENGTH_SHORT).show()
                                 }
-                                val shareIntent = Intent.createChooser(sendIntent, null)
-                                context.startActivity(shareIntent)
                             }
                         )
                     }
@@ -368,25 +390,48 @@ fun CommunityScreen(
                             placeholder = { Text("Share an update, park tip, or dog photo...") },
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .height(120.dp),
+                                .height(110.dp),
                             shape = RoundedCornerShape(12.dp),
                             colors = OutlinedTextFieldDefaults.colors(
                                 focusedBorderColor = Primary,
                                 unfocusedBorderColor = Color(0xFF475569)
                             )
                         )
-                        Row(verticalAlignment = Alignment.CenterVertically) {
+                        if (selectedImageUri != null) {
+                            AsyncImage(
+                                model = selectedImageUri,
+                                contentDescription = "Selected pet photo",
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(140.dp)
+                                    .clip(RoundedCornerShape(12.dp)),
+                                contentScale = ContentScale.Crop
+                            )
+                        }
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             OutlinedButton(
                                 onClick = {
-                                    photoPickerLauncher.launch(
-                                        PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
-                                    )
+                                    try {
+                                        photoPickerLauncher.launch(
+                                            PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                                        )
+                                    } catch (_: Exception) {
+                                        Toast.makeText(context, "No photo picker available on device.", Toast.LENGTH_SHORT).show()
+                                    }
                                 },
                                 shape = RoundedCornerShape(10.dp)
                             ) {
                                 Icon(Icons.Default.Image, contentDescription = null, modifier = Modifier.size(16.dp))
                                 Spacer(modifier = Modifier.width(6.dp))
-                                Text(if (selectedImageUri != null) "Photo Selected" else "Attach Photo", fontSize = 12.sp)
+                                Text(if (selectedImageUri != null) "Change Photo" else "Attach Photo", fontSize = 12.sp)
+                            }
+                            if (selectedImageUri != null) {
+                                OutlinedButton(
+                                    onClick = { selectedImageUri = null },
+                                    shape = RoundedCornerShape(10.dp)
+                                ) {
+                                    Text("Remove", fontSize = 12.sp)
+                                }
                             }
                         }
                     }
@@ -546,15 +591,104 @@ fun DogParkCard(
 }
 
 @Composable
+fun SentInvitesTrackerCard(
+    sentInvites: List<PlaydateInviteRecord>,
+    onWithdraw: (String) -> Unit
+) {
+    val timeFormatter = remember { SimpleDateFormat("h:mm a", Locale.getDefault()) }
+
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(Primary.copy(alpha = 0.08f), RoundedCornerShape(16.dp))
+            .border(1.dp, Primary.copy(alpha = 0.35f), RoundedCornerShape(16.dp))
+            .padding(14.dp)
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Icon(Icons.Default.Check, contentDescription = null, tint = Primary, modifier = Modifier.size(16.dp))
+                    Text(
+                        text = "Sent Playdate Invites (${sentInvites.size})",
+                        color = Primary,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 13.sp
+                    )
+                }
+                Text(
+                    text = "Confirmed",
+                    color = Primary,
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.SemiBold
+                )
+            }
+
+            sentInvites.forEach { invite ->
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(CardDark, RoundedCornerShape(12.dp))
+                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Row(
+                        modifier = Modifier.weight(1f).padding(end = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Text(invite.avatarEmoji, fontSize = 18.sp)
+                        Column {
+                            Text(
+                                text = "${invite.petName} • ${invite.ownerName}",
+                                color = Color.White,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                            Text(
+                                text = "✓ ${invite.status} • ${timeFormatter.format(Date(invite.sentAtMillis))}",
+                                color = Primary,
+                                fontSize = 11.sp
+                            )
+                        }
+                    }
+                    OutlinedButton(
+                        onClick = { onWithdraw(invite.candidateId) },
+                        shape = RoundedCornerShape(8.dp),
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)
+                    ) {
+                        Text("Cancel", fontSize = 11.sp, color = SlateLight)
+                    }
+                }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
 fun PlaydateCard(
     candidate: PlaydateCandidate,
-    onInvite: () -> Unit
+    sentInvite: PlaydateInviteRecord?,
+    onInvite: () -> Unit,
+    onWithdraw: () -> Unit
 ) {
+    val isInvited = sentInvite != null
+    val timeFormatter = remember { SimpleDateFormat("h:mm a", Locale.getDefault()) }
+
     Box(
         modifier = Modifier
             .fillMaxWidth()
             .background(CardDark, RoundedCornerShape(18.dp))
-            .border(1.dp, Color(0xFF334155), RoundedCornerShape(18.dp))
+            .border(
+                width = 1.dp,
+                color = if (isInvited) Primary else Color(0xFF334155),
+                shape = RoundedCornerShape(18.dp)
+            )
             .padding(18.dp)
     ) {
         Column {
@@ -572,7 +706,7 @@ fun PlaydateCard(
                         modifier = Modifier
                             .size(54.dp)
                             .background(Color(0xFF0F172A), CircleShape)
-                            .border(2.dp, Secondary, CircleShape),
+                            .border(2.dp, if (isInvited) Primary else Secondary, CircleShape),
                         contentAlignment = Alignment.Center
                     ) {
                         Text(candidate.avatarEmoji, fontSize = 28.sp)
@@ -605,7 +739,10 @@ fun PlaydateCard(
             Spacer(modifier = Modifier.height(14.dp))
 
             // Tags Row: Energy & Play Style
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
                 Surface(
                     shape = RoundedCornerShape(8.dp),
                     color = Color(0xFF1E293B)
@@ -630,16 +767,52 @@ fun PlaydateCard(
                 }
             }
 
+            if (sentInvite != null) {
+                Spacer(modifier = Modifier.height(12.dp))
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(Primary.copy(alpha = 0.12f), RoundedCornerShape(10.dp))
+                        .padding(horizontal = 10.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Icon(Icons.Default.Check, contentDescription = null, tint = Primary, modifier = Modifier.size(14.dp))
+                    Text(
+                        text = "Invite Sent (${timeFormatter.format(Date(sentInvite.sentAtMillis))}) • ${sentInvite.status}",
+                        color = Primary,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                }
+            }
+
             Spacer(modifier = Modifier.height(14.dp))
 
-            OutlinedButton(
-                onClick = onInvite,
-                modifier = Modifier.fillMaxWidth(),
-                colors = ButtonDefaults.outlinedButtonColors(contentColor = Secondary),
-                border = androidx.compose.foundation.BorderStroke(1.dp, Secondary),
-                shape = RoundedCornerShape(12.dp)
-            ) {
-                Text("Send Playdate Meetup Invite", fontWeight = FontWeight.Bold, fontSize = 13.sp)
+            if (isInvited) {
+                Button(
+                    onClick = onWithdraw,
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = Primary.copy(alpha = 0.2f),
+                        contentColor = Primary
+                    ),
+                    shape = RoundedCornerShape(12.dp)
+                ) {
+                    Icon(Icons.Default.Check, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text("Invite Sent • Tap to Withdraw", fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                }
+            } else {
+                OutlinedButton(
+                    onClick = onInvite,
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = ButtonDefaults.outlinedButtonColors(contentColor = Secondary),
+                    border = androidx.compose.foundation.BorderStroke(1.dp, Secondary),
+                    shape = RoundedCornerShape(12.dp)
+                ) {
+                    Text("Send Playdate Meetup Invite", fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                }
             }
         }
     }

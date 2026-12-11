@@ -37,6 +37,18 @@ service cloud.firestore {
     }
     match /community_posts/{docId} {
       allow read, write: if isSignedIn();
+      match /comments/{commentId} {
+        allow read, write: if isSignedIn();
+      }
+    }
+    match /playdate_invites/{docId} {
+      allow read, write: if isSignedIn();
+    }
+    match /vet_appointments/{docId} {
+      allow read, write: if isSignedIn();
+    }
+    match /users/{userId} {
+      allow read, write: if isSignedIn() && request.auth.uid == userId;
     }
     match /ar_agility_sessions/{docId} {
       allow read, write: if isSignedIn();
