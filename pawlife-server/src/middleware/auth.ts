@@ -1,6 +1,11 @@
 import crypto from 'crypto';
 import { NextFunction, Request, Response } from 'express';
 
+const GOOGLE_CERTS_URL =
+  'https://www.googleapis.com/robot/v1/metadata/x509/securetoken@system.gserviceaccount.com';
+
+let cachedCerts: { certs: Record<string, string>; expiresAt: number } | null = null;
+
 const DEFAULT_DEV_ORIGINS = [
   'http://localhost:5173',
   'http://localhost:4173',
@@ -44,27 +49,108 @@ function timingSafeEquals(a: string, b: string): boolean {
   return crypto.timingSafeEqual(bufA, bufB);
 }
 
+function decodeBase64UrlJson<T>(segment: string): T {
+  const normalized = segment.replace(/-/g, '+').replace(/_/g, '/');
+  const padded = normalized.padEnd(Math.ceil(normalized.length / 4) * 4, '=');
+  return JSON.parse(Buffer.from(padded, 'base64').toString('utf8')) as T;
+}
+
+function parseMaxAgeSeconds(cacheControl: string | null): number {
+  const match = cacheControl?.match(/max-age=(\d+)/i);
+  return match ? Number(match[1]) : 3600;
+}
+
+async function getFirebasePublicCerts(): Promise<Record<string, string>> {
+  const now = Date.now();
+  if (cachedCerts && now < cachedCerts.expiresAt) {
+    return cachedCerts.certs;
+  }
+
+  const res = await fetch(GOOGLE_CERTS_URL);
+  if (!res.ok) {
+    throw new Error(`Failed to load Firebase public certificates (HTTP ${res.status})`);
+  }
+  const certs = (await res.json()) as Record<string, string>;
+  const maxAgeMs = Math.max(parseMaxAgeSeconds(res.headers.get('cache-control')), 60) * 1000;
+  cachedCerts = { certs, expiresAt: now + maxAgeMs };
+  return certs;
+}
+
+interface FirebaseTokenHeader {
+  alg?: string;
+  kid?: string;
+}
+
+interface FirebaseTokenPayload {
+  aud?: string;
+  iss?: string;
+  sub?: string;
+  exp?: number;
+  iat?: number;
+  auth_time?: number;
+}
+
+export async function verifyFirebaseIdToken(token: string): Promise<boolean> {
+  const parts = token.split('.');
+  if (parts.length !== 3) return false;
+
+  const [encodedHeader, encodedPayload, encodedSig] = parts;
+  if (!encodedHeader || !encodedPayload || !encodedSig) return false;
+
+  let header: FirebaseTokenHeader;
+  let payload: FirebaseTokenPayload;
+  try {
+    header = decodeBase64UrlJson<FirebaseTokenHeader>(encodedHeader);
+    payload = decodeBase64UrlJson<FirebaseTokenPayload>(encodedPayload);
+  } catch {
+    return false;
+  }
+
+  if (header.alg !== 'RS256' || !header.kid) return false;
+
+  const projectId = process.env.FIREBASE_PROJECT_ID?.trim() || 'pawlife-ced47';
+  const nowSec = Math.floor(Date.now() / 1000);
+
+  if (payload.aud !== projectId) return false;
+  if (payload.iss !== `https://securetoken.google.com/${projectId}`) return false;
+  if (typeof payload.sub !== 'string' || payload.sub.length === 0) return false;
+  if (typeof payload.exp !== 'number' || payload.exp <= nowSec) return false;
+  if (typeof payload.iat !== 'number' || payload.iat > nowSec + 300) return false;
+  if (typeof payload.auth_time === 'number' && payload.auth_time > nowSec + 300) return false;
+
+  const certs = await getFirebasePublicCerts();
+  const certPem = certs[header.kid];
+  if (!certPem) return false;
+
+  const signatureNormalized = encodedSig.replace(/-/g, '+').replace(/_/g, '/');
+  const signatureBuffer = Buffer.from(
+    signatureNormalized.padEnd(Math.ceil(signatureNormalized.length / 4) * 4, '='),
+    'base64'
+  );
+
+  const verifier = crypto.createVerify('RSA-SHA256');
+  verifier.update(`${encodedHeader}.${encodedPayload}`);
+  verifier.end();
+  return verifier.verify(certPem, signatureBuffer);
+}
+
 /**
- * Enforces API key authentication on mutating requests when API_AUTH_REQUIRED=true.
- * Accepts either `x-api-key: <secret>` or `Authorization: Bearer <secret>`.
+ * Enforces write authentication on mutating requests when API_AUTH_REQUIRED=true.
+ * Accepts either a valid Firebase ID token (`Authorization: Bearer <jwt>`)
+ * or a configured server key (`x-api-key: <secret>` / `Authorization: Bearer <secret>`).
  */
-export function requireWriteAuth(req: Request, res: Response, next: NextFunction): void {
+export async function requireWriteAuth(
+  req: Request,
+  res: Response,
+  next: NextFunction
+): Promise<void> {
   if (req.method === 'GET' || req.method === 'HEAD' || req.method === 'OPTIONS') {
     next();
     return;
   }
 
-  const authRequired = process.env.API_AUTH_REQUIRED === 'true';
-  if (!authRequired) {
+  if (process.env.API_AUTH_REQUIRED !== 'true') {
     next();
-    return;
-  }
-
-  const expectedKey = process.env.API_SECRET_KEY?.trim();
-  if (!expectedKey || expectedKey === 'change-me-to-a-strong-random-secret') {
-    res.status(503).json({
-      error: 'Server authentication is enabled but API_SECRET_KEY is not configured securely.',
-    });
     return;
   }
 
@@ -74,11 +160,30 @@ export function requireWriteAuth(req: Request, res: Response, next: NextFunction
     ? authHeader.slice(7).trim()
     : undefined;
 
-  const candidate = headerKey || bearerToken;
-  if (!candidate || !timingSafeEquals(candidate, expectedKey)) {
-    res.status(401).json({ error: 'Unauthorized: valid API key or bearer token required.' });
+  const expectedKey = process.env.API_SECRET_KEY?.trim();
+  const hasValidApiKeyConfig = Boolean(
+    expectedKey && expectedKey !== 'change-me-to-a-strong-random-secret'
+  );
+
+  const apiKeyCandidate = headerKey || bearerToken;
+  if (hasValidApiKeyConfig && expectedKey && apiKeyCandidate && timingSafeEquals(apiKeyCandidate, expectedKey)) {
+    next();
     return;
   }
 
-  next();
+  if (bearerToken && bearerToken.split('.').length === 3) {
+    try {
+      const validJwt = await verifyFirebaseIdToken(bearerToken);
+      if (validJwt) {
+        next();
+        return;
+      }
+    } catch (err) {
+      console.warn('[Auth] Firebase ID token verification failed:', err instanceof Error ? err.message : err);
+    }
+  }
+
+  res.status(401).json({
+    error: 'Unauthorized: valid Firebase ID token or API key required.',
+  });
 }

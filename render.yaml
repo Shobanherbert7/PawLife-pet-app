@@ -19,7 +19,11 @@ services:
       - key: CORS_ORIGIN
         value: https://pawlife-pet-app.vercel.app,https://shobanherbert7.github.io
       - key: API_AUTH_REQUIRED
-        value: false
+        value: true
+      - key: API_SECRET_KEY
+        generateValue: true
+      - key: FIREBASE_PROJECT_ID
+        value: pawlife-ced47
       - key: ENABLE_TELEMETRY_SIMULATOR
         value: true
 

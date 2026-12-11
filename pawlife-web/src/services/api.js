@@ -1,3 +1,5 @@
+import { auth } from '../firebase';
+
 const rawApiUrl = import.meta.env.VITE_API_URL?.trim();
 export const API_BASE_URL = rawApiUrl ? rawApiUrl.replace(/\/+$/, '') : 'http://localhost:4000/api';
 
@@ -52,11 +54,25 @@ export async function fetchLatestTelemetry(petId = 1) {
   }
 }
 
+async function getWriteHeaders() {
+  const headers = { 'Content-Type': 'application/json' };
+  try {
+    const token = await auth.currentUser?.getIdToken();
+    if (token) {
+      headers.Authorization = `Bearer ${token}`;
+    }
+  } catch {
+    // Ignore token lookup error; server enforces auth on protected endpoints
+  }
+  return headers;
+}
+
 export async function postCollarTelemetry(data) {
   try {
+    const headers = await getWriteHeaders();
     const res = await fetch(`${API_BASE_URL}/telemetry`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers,
       body: JSON.stringify(data),
     });
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
