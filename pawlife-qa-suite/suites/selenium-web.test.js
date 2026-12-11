@@ -95,6 +95,10 @@ describe('Selenium Web Tests (500)', function () {
           if (target) target.click();
         }, tabLabel);
 
+        await driver.wait(async () => {
+          const len = await driver.executeScript(() => (document.querySelector('main')?.innerText || '').length);
+          return len > 40;
+        }, 5000);
         const mainText = await driver.executeScript(() => document.querySelector('main')?.innerText || '');
         expect(mainText.length).to.be.greaterThan(40);
       });

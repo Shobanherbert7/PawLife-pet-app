@@ -189,6 +189,10 @@ describe('Full E2E Tests (500)', function () {
             const btn = Array.from(document.querySelectorAll('aside button')).find((b) => b.innerText.includes(label));
             if (btn) btn.click();
           }, targetTab);
+          await driver.wait(async () => {
+            const len = await driver.executeScript(() => document.querySelector('main')?.innerText.length || 0);
+            return len > 50;
+          }, 5000);
           const contentLen = await driver.executeScript(() => document.querySelector('main')?.innerText.length || 0);
           expect(contentLen).to.be.greaterThan(50);
         });
@@ -201,6 +205,7 @@ describe('Full E2E Tests (500)', function () {
               const storeBtn = Array.from(document.querySelectorAll('aside button')).find((b) => b.innerText.includes('Store & Pantry'));
               if (storeBtn) storeBtn.click();
             });
+            await driver.wait(until.elementLocated(By.xpath("//main//button[contains(., 'Add')]")), 5000);
             await driver.executeScript(() => {
               const addBtn = Array.from(document.querySelectorAll('main button')).find((b) => b.innerText.includes('Add'));
               if (addBtn) addBtn.click();

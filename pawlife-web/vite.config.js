@@ -5,4 +5,39 @@ import react from '@vitejs/plugin-react'
 export default defineConfig({
   plugins: [react()],
   base: './',
+  build: {
+    rolldownOptions: {
+      output: {
+        codeSplitting: {
+          groups: [
+            {
+              name: 'vendor-firebase-firestore',
+              test: /node_modules[\\/]@firebase[\\/]firestore/,
+              priority: 35,
+            },
+            {
+              name: 'vendor-firebase-auth',
+              test: /node_modules[\\/]@firebase[\\/]auth/,
+              priority: 34,
+            },
+            {
+              name: 'vendor-firebase-core',
+              test: /node_modules[\\/](firebase|@firebase)/,
+              priority: 30,
+            },
+            {
+              name: 'vendor-react',
+              test: /node_modules[\\/](react|react-dom|scheduler)/,
+              priority: 20,
+            },
+            {
+              name: 'vendor-icons',
+              test: /node_modules[\\/]lucide-react/,
+              priority: 10,
+            },
+          ],
+        },
+      },
+    },
+  },
 })

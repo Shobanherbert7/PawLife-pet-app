@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, Suspense, lazy } from 'react';
 import {
   Sparkles, Activity, Video, Users, Clock,
   AlertTriangle, Mic, Award, Share2, Shield,
@@ -18,7 +18,6 @@ import {
   limit,
   onAuthStateChanged
 } from './firebase';
-import AuthScreen from './AuthScreen';
 import {
   API_BASE_URL,
   WS_BASE_URL,
@@ -61,33 +60,35 @@ import {
   buildObstacleItem,
   currentTimestampMs
 } from './utils/pawlifeHelpers';
-import PublicPassportView from './components/PublicPassportView';
-import OverviewTab from './components/tabs/OverviewTab';
-import PassportTab from './components/tabs/PassportTab';
-import AcousticsTab from './components/tabs/AcousticsTab';
-import BarkConnectTab from './components/tabs/BarkConnectTab';
-import ArCoachTab from './components/tabs/ArCoachTab';
-import FeedingTab from './components/tabs/FeedingTab';
-import WeightTab from './components/tabs/WeightTab';
-import VetTab from './components/tabs/VetTab';
-import LostPetTab from './components/tabs/LostPetTab';
-import CollarTab from './components/tabs/CollarTab';
-import AiTriageTab from './components/tabs/AiTriageTab';
-import FamilyTab from './components/tabs/FamilyTab';
-import MarketplaceTab from './components/tabs/MarketplaceTab';
-import NearbyMapTab from './components/tabs/NearbyMapTab';
-import AnalyticsTab from './components/tabs/AnalyticsTab';
-import MealModal from './components/modals/MealModal';
-import WeightModal from './components/modals/WeightModal';
-import VetModal from './components/modals/VetModal';
-import TeleVetCallModal from './components/modals/TeleVetCallModal';
-import VetReportModal from './components/modals/VetReportModal';
-import CartModal from './components/modals/CartModal';
-import AiFoodModal from './components/modals/AiFoodModal';
-import QrModal from './components/modals/QrModal';
-import AddVaccineModal from './components/modals/AddVaccineModal';
-import NewPostModal from './components/modals/NewPostModal';
 import './App.css';
+
+const AuthScreen = lazy(() => import('./AuthScreen'));
+const PublicPassportView = lazy(() => import('./components/PublicPassportView'));
+const OverviewTab = lazy(() => import('./components/tabs/OverviewTab'));
+const PassportTab = lazy(() => import('./components/tabs/PassportTab'));
+const AcousticsTab = lazy(() => import('./components/tabs/AcousticsTab'));
+const BarkConnectTab = lazy(() => import('./components/tabs/BarkConnectTab'));
+const ArCoachTab = lazy(() => import('./components/tabs/ArCoachTab'));
+const FeedingTab = lazy(() => import('./components/tabs/FeedingTab'));
+const WeightTab = lazy(() => import('./components/tabs/WeightTab'));
+const VetTab = lazy(() => import('./components/tabs/VetTab'));
+const LostPetTab = lazy(() => import('./components/tabs/LostPetTab'));
+const CollarTab = lazy(() => import('./components/tabs/CollarTab'));
+const AiTriageTab = lazy(() => import('./components/tabs/AiTriageTab'));
+const FamilyTab = lazy(() => import('./components/tabs/FamilyTab'));
+const MarketplaceTab = lazy(() => import('./components/tabs/MarketplaceTab'));
+const NearbyMapTab = lazy(() => import('./components/tabs/NearbyMapTab'));
+const AnalyticsTab = lazy(() => import('./components/tabs/AnalyticsTab'));
+const MealModal = lazy(() => import('./components/modals/MealModal'));
+const WeightModal = lazy(() => import('./components/modals/WeightModal'));
+const VetModal = lazy(() => import('./components/modals/VetModal'));
+const TeleVetCallModal = lazy(() => import('./components/modals/TeleVetCallModal'));
+const VetReportModal = lazy(() => import('./components/modals/VetReportModal'));
+const CartModal = lazy(() => import('./components/modals/CartModal'));
+const AiFoodModal = lazy(() => import('./components/modals/AiFoodModal'));
+const QrModal = lazy(() => import('./components/modals/QrModal'));
+const AddVaccineModal = lazy(() => import('./components/modals/AddVaccineModal'));
+const NewPostModal = lazy(() => import('./components/modals/NewPostModal'));
 
 const DEMO_SWITCH_PERSONAS = [
   { id: 'shoban', name: 'Shoban', role: 'Primary Pet Parent', avatar: '🐕', email: 'shoban@pawlife.app', badge: 'Owner of Max & Rocky', color: '#10B981' },
@@ -1290,18 +1291,30 @@ export default function App() {
     setShowNewPostModal(false);
   };
 
+  const lazyFallback = (
+    <div style={{ minHeight: '40vh', display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--color-text-secondary)', fontSize: '14px' }}>
+      Loading PawLife view...
+    </div>
+  );
+
   if (isPublicPassportView) {
     return (
-      <PublicPassportView
-        petPassport={petPassport}
-        vaccinations={vaccinations}
-        setIsPublicPassportView={setIsPublicPassportView}
-      />
+      <Suspense fallback={lazyFallback}>
+        <PublicPassportView
+          petPassport={petPassport}
+          vaccinations={vaccinations}
+          setIsPublicPassportView={setIsPublicPassportView}
+        />
+      </Suspense>
     );
   }
 
   if (!currentUser) {
-    return <AuthScreen onLogin={(user) => setCurrentUser(user)} />;
+    return (
+      <Suspense fallback={lazyFallback}>
+        <AuthScreen onLogin={(user) => setCurrentUser(user)} />
+      </Suspense>
+    );
   }
 
   return (
@@ -1740,6 +1753,7 @@ export default function App() {
             </div>
           )}
 
+          <Suspense fallback={lazyFallback}>
           {activeTab === 'overview' && (
             <OverviewTab
               activePet={activePet}
@@ -1916,9 +1930,11 @@ export default function App() {
               wellnessTrends={wellnessTrends}
             />
           )}
+          </Suspense>
         </main>
       </div>
 
+      <Suspense fallback={null}>
       {showMealModal && (
         <MealModal
           activePet={activePet}
@@ -2036,6 +2052,7 @@ export default function App() {
           handleCreateCommunityPost={handleCreateCommunityPost}
         />
       )}
+      </Suspense>
     </div>
   );
 }
