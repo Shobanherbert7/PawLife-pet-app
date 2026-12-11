@@ -68,8 +68,13 @@ class AppPreferencesRepository @Inject constructor(
     suspend fun setUserLoggedIn(loggedIn: Boolean, email: String? = null, name: String? = null) {
         context.dataStore.edit { preferences ->
             preferences[USER_LOGGED_IN_KEY] = loggedIn
-            if (email != null) preferences[USER_EMAIL_KEY] = email
-            if (name != null) preferences[USER_NAME_KEY] = name
+            if (!loggedIn) {
+                preferences.remove(USER_EMAIL_KEY)
+                preferences.remove(USER_NAME_KEY)
+            } else {
+                if (email != null) preferences[USER_EMAIL_KEY] = email
+                if (name != null) preferences[USER_NAME_KEY] = name
+            }
         }
     }
 

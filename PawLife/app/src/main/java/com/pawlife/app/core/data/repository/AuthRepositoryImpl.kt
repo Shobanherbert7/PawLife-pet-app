@@ -28,25 +28,33 @@ class AuthRepositoryImpl @Inject constructor(
         awaitClose { auth.removeAuthStateListener(listener) }
     }
 
-    override suspend fun signInWithGoogle(idToken: String): Result<FirebaseUser> {
-        return try {
-            val credential = GoogleAuthProvider.getCredential(idToken, null)
-            val authResult = auth.signInWithCredential(credential).await()
-            val user = authResult.user ?: throw Exception("Login failed: no user returned")
-            
-            // Auto-provision user profile in Firestore
-            val userData = hashMapOf(
+    private suspend fun upsertUserProfileSafely(user: FirebaseUser, extra: Map<String, Any?> = emptyMap()) {
+        try {
+            val fallbackName = user.displayName?.takeIf { it.isNotBlank() }
+                ?: user.email?.substringBefore("@")?.replaceFirstChar { it.uppercase() }
+                ?: "Pet Parent"
+            val userData = hashMapOf<String, Any?>(
                 "uid" to user.uid,
-                "displayName" to user.displayName,
+                "displayName" to fallbackName,
                 "email" to user.email,
                 "photoUrl" to user.photoUrl?.toString(),
                 "lastLoginAt" to System.currentTimeMillis()
             )
-            
+            userData.putAll(extra)
             firestore.collection("users").document(user.uid)
                 .set(userData, SetOptions.merge())
                 .await()
-                
+        } catch (_: Exception) {
+            // Firebase Auth succeeded; don't block login if Firestore profile sync hits offline/rules
+        }
+    }
+
+    override suspend fun signInWithGoogle(idToken: String): Result<FirebaseUser> {
+        return try {
+            val credential = GoogleAuthProvider.getCredential(idToken, null)
+            val authResult = auth.signInWithCredential(credential).await()
+            val user = authResult.user ?: throw Exception("Google sign-in failed: no user returned.")
+            upsertUserProfileSafely(user)
             Result.success(user)
         } catch (e: Exception) {
             Result.failure(e)
@@ -56,19 +64,11 @@ class AuthRepositoryImpl @Inject constructor(
     override suspend fun signInAnonymously(): Result<FirebaseUser> {
         return try {
             val authResult = auth.signInAnonymously().await()
-            val user = authResult.user ?: throw Exception("Anonymous Login failed")
-            
-            val userData = hashMapOf(
-                "uid" to user.uid,
-                "displayName" to "Guest PawParent",
-                "isAnonymous" to true,
-                "lastLoginAt" to System.currentTimeMillis()
+            val user = authResult.user ?: throw Exception("Anonymous login failed.")
+            upsertUserProfileSafely(
+                user,
+                mapOf("displayName" to "Guest PawParent", "isAnonymous" to true)
             )
-            
-            firestore.collection("users").document(user.uid)
-                .set(userData, SetOptions.merge())
-                .await()
-                
             Result.success(user)
         } catch (e: Exception) {
             Result.failure(e)
@@ -77,20 +77,10 @@ class AuthRepositoryImpl @Inject constructor(
 
     override suspend fun signUpWithEmail(email: String, password: String): Result<FirebaseUser> {
         return try {
-            val authResult = auth.createUserWithEmailAndPassword(email, password).await()
-            val user = authResult.user ?: throw Exception("Signup failed: no user returned")
-
-            val userData = hashMapOf(
-                "uid" to user.uid,
-                "displayName" to email.substringBefore("@"),
-                "email" to user.email,
-                "lastLoginAt" to System.currentTimeMillis()
-            )
-            
-            firestore.collection("users").document(user.uid)
-                .set(userData, SetOptions.merge())
-                .await()
-                
+            val trimmedEmail = email.trim()
+            val authResult = auth.createUserWithEmailAndPassword(trimmedEmail, password).await()
+            val user = authResult.user ?: throw Exception("Signup failed: no user returned.")
+            upsertUserProfileSafely(user)
             Result.success(user)
         } catch (e: Exception) {
             Result.failure(e)
@@ -99,14 +89,21 @@ class AuthRepositoryImpl @Inject constructor(
 
     override suspend fun signInWithEmail(email: String, password: String): Result<FirebaseUser> {
         return try {
-            val authResult = auth.signInWithEmailAndPassword(email, password).await()
-            val user = authResult.user ?: throw Exception("Login failed: no user returned")
-
-            firestore.collection("users").document(user.uid)
-                .update("lastLoginAt", System.currentTimeMillis())
-                .await()
-                
+            val trimmedEmail = email.trim()
+            val authResult = auth.signInWithEmailAndPassword(trimmedEmail, password).await()
+            val user = authResult.user ?: throw Exception("Login failed: no user returned.")
+            // Use SetOptions.merge() instead of update() so web-created accounts succeed seamlessly
+            upsertUserProfileSafely(user)
             Result.success(user)
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
+    override suspend fun sendPasswordReset(email: String): Result<Unit> {
+        return try {
+            auth.sendPasswordResetEmail(email.trim()).await()
+            Result.success(Unit)
         } catch (e: Exception) {
             Result.failure(e)
         }

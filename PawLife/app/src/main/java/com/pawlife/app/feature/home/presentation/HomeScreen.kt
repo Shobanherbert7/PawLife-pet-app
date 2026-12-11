@@ -55,6 +55,7 @@ fun HomeScreen(
     viewModel: HomeViewModel = hiltViewModel()
 ) {
     val pets by viewModel.pets.collectAsStateWithLifecycle()
+    val userDisplayName by viewModel.userDisplayName.collectAsStateWithLifecycle()
     val pagerState = androidx.compose.foundation.pager.rememberPagerState(pageCount = { pets.size })
     val currentPetId = pets.getOrNull(pagerState.currentPage)?.id ?: -1L
     val context = LocalContext.current
@@ -67,7 +68,7 @@ fun HomeScreen(
         verticalArrangement = Arrangement.spacedBy(18.dp)
     ) {
         item {
-            HeaderSection(onNavigateToSettings, onNavigateToNotifications)
+            HeaderSection(userDisplayName, onNavigateToSettings, onNavigateToNotifications)
         }
         
         item {
@@ -246,15 +247,15 @@ fun HomeScreen(
 }
 
 @Composable
-fun HeaderSection(onSettingsClick: () -> Unit, onNotificationsClick: () -> Unit) {
+fun HeaderSection(userName: String, onSettingsClick: () -> Unit, onNotificationsClick: () -> Unit) {
     Row(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Column {
-            Text("👋 Good Morning,", style = MaterialTheme.typography.bodyLarge, color = SlateSubtle)
-            Text("Shoban", style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.Bold, color = SlateLight)
+        Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
+            Text("👋 Welcome,", style = MaterialTheme.typography.bodyLarge, color = SlateSubtle)
+            Text(userName, style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.Bold, color = SlateLight, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
             IconButton(onClick = onNotificationsClick, modifier = Modifier.background(CardDark, CircleShape).bounceClick { onNotificationsClick() }) {

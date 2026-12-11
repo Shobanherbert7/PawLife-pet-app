@@ -2,13 +2,16 @@ package com.pawlife.app.feature.home.presentation
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.google.firebase.auth.FirebaseAuth
 import com.pawlife.app.core.data.db.entity.PetEntity
+import com.pawlife.app.core.domain.repository.AppPreferencesRepository
 import com.pawlife.app.core.domain.repository.PetRepository
 import com.pawlife.app.core.domain.repository.FeedingRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.stateIn
@@ -21,8 +24,26 @@ import javax.inject.Inject
 @HiltViewModel
 class HomeViewModel @Inject constructor(
     private val petRepository: PetRepository,
-    private val feedingRepository: FeedingRepository
+    private val feedingRepository: FeedingRepository,
+    private val preferencesRepository: AppPreferencesRepository
 ) : ViewModel() {
+    val userDisplayName: StateFlow<String> = combine(
+        preferencesRepository.userName,
+        preferencesRepository.userEmail
+    ) { savedName, savedEmail ->
+        val fbUser = FirebaseAuth.getInstance().currentUser
+        val raw = fbUser?.displayName?.takeIf { it.isNotBlank() }
+            ?: savedName?.takeIf { it.isNotBlank() }
+            ?: fbUser?.email?.substringBefore("@")?.takeIf { it.isNotBlank() }
+            ?: savedEmail?.substringBefore("@")?.takeIf { it.isNotBlank() }
+            ?: "Pet Parent"
+        raw.trim().replaceFirstChar { it.uppercase() }
+    }.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5_000),
+        initialValue = "Pet Parent"
+    )
+
     val pets: StateFlow<List<PetEntity>> = petRepository.getAllPets()
         .stateIn(
             scope = viewModelScope,

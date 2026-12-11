@@ -26,18 +26,18 @@ class SplashViewModel @Inject constructor(
         preferencesRepository.isUserLoggedIn,
         petRepository.getAllPets()
     ) { user, isSavedLoggedIn, pets ->
-        val hasPets = pets.isNotEmpty() || petRepository.hasAnyPets()
         val isLoggedIn = user != null || isSavedLoggedIn
-
-        if (hasPets) {
-            // Once a pet profile exists on this device, never ask for setup or sign-in again!
-            SplashDestination.HOME
-        } else if (isLoggedIn) {
-            val uid = user?.uid ?: "default_user"
-            val completed = preferencesRepository.hasCompletedOnboarding(uid).firstOrNull() ?: false
-            if (completed) SplashDestination.HOME else SplashDestination.ONBOARDING
-        } else {
+        if (!isLoggedIn) {
             SplashDestination.LOGIN
+        } else {
+            val hasPets = pets.isNotEmpty() || petRepository.hasAnyPets()
+            if (hasPets) {
+                SplashDestination.HOME
+            } else {
+                val uid = user?.uid ?: "default_user"
+                val completed = preferencesRepository.hasCompletedOnboarding(uid).firstOrNull() ?: false
+                if (completed) SplashDestination.HOME else SplashDestination.ONBOARDING
+            }
         }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), SplashDestination.LOADING)
 }
