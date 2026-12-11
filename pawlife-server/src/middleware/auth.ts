@@ -6,6 +6,7 @@ const DEFAULT_DEV_ORIGINS = [
   'http://localhost:4173',
   'http://127.0.0.1:5173',
   'https://shobanherbert7.github.io',
+  'https://pawlife-pet-app.vercel.app',
 ];
 
 export function getAllowedOrigins(): string[] {

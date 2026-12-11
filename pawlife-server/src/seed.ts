@@ -37,9 +37,7 @@ async function main() {
     });
     petId = pet.id;
     console.log(`🐕 Pet profile seeded: ${pet.name} (${pet.breed}) [ID: ${pet.id}]`);
-  }
 
-  if (petId) {
     // 3. Seed Initial Telemetry
     await prisma.telemetryLog.create({
       data: {
@@ -99,23 +97,26 @@ async function main() {
     });
   }
 
-  // 9. Seed Community Posts
-  await prisma.communityPost.createMany({
-    data: [
-      {
-        authorName: 'Menaka & Bella',
-        authorAvatar: '🐩',
-        content: 'Sunny morning at Semmozhi Poonga Dog Trail! Bella loved meeting all the golden pups today. 🌿🐾',
-        likesCount: 14,
-      },
-      {
-        authorName: 'Karthik & Rocky',
-        authorAvatar: '🐕',
-        content: 'Quick tip: Besant Nagar Beach is super calm today before 8 AM for active off-leash fetch! 🏖️',
-        likesCount: 22,
-      },
-    ],
-  });
+  // 9. Seed Community Posts (only if empty)
+  const existingPosts = await prisma.communityPost.count();
+  if (existingPosts === 0) {
+    await prisma.communityPost.createMany({
+      data: [
+        {
+          authorName: 'Menaka & Bella',
+          authorAvatar: '🐩',
+          content: 'Sunny morning at Semmozhi Poonga Dog Trail! Bella loved meeting all the golden pups today. 🌿🐾',
+          likesCount: 14,
+        },
+        {
+          authorName: 'Karthik & Rocky',
+          authorAvatar: '🐕',
+          content: 'Quick tip: Besant Nagar Beach is super calm today before 8 AM for active off-leash fetch! 🏖️',
+          likesCount: 22,
+        },
+      ],
+    });
+  }
 
   console.log('✅ PawLife Database Seeding Completed Successfully!');
 }

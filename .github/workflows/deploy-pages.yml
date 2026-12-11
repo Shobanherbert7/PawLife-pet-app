@@ -27,6 +27,9 @@ jobs:
           cache-dependency-path: pawlife-web/package-lock.json
 
       - name: 3. Install Dependencies and Build Web Client
+        env:
+          VITE_API_URL: ${{ vars.VITE_API_URL }}
+          VITE_WS_URL: ${{ vars.VITE_WS_URL }}
         run: |
           cd pawlife-web
           npm install
