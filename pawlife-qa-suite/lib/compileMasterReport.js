@@ -13,17 +13,23 @@ const SUITE_ARTIFACTS = [
   { key: 'full-e2e', tabName: 'Full E2E (500)', file: 'full-e2e-report.xlsx' }
 ];
 
+function findFileRecursive(dir, fileName) {
+  if (!fs.existsSync(dir)) return null;
+  for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+    const fullPath = path.join(dir, entry.name);
+    if (entry.isFile() && entry.name === fileName) return fullPath;
+    if (entry.isDirectory()) {
+      const found = findFileRecursive(fullPath, fileName);
+      if (found) return found;
+    }
+  }
+  return null;
+}
+
 function findReportFile(searchDirs, fileName) {
   for (const dir of searchDirs) {
-    if (!fs.existsSync(dir)) continue;
-    const direct = path.join(dir, fileName);
-    if (fs.existsSync(direct)) return direct;
-    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
-      if (entry.isDirectory()) {
-        const nested = path.join(dir, entry.name, fileName);
-        if (fs.existsSync(nested)) return nested;
-      }
-    }
+    const found = findFileRecursive(dir, fileName);
+    if (found) return found;
   }
   return null;
 }

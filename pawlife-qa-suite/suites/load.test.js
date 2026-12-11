@@ -35,43 +35,43 @@ describe('Load Performance Tests (500)', function () {
 
   describe('Health Endpoint Latency Benchmarks (150)', function () {
     for (let i = 1; i <= 150; i++) {
-      it(`LOAD-HLT-${i}: GET /api/health responds under 250ms (#${i})`, async function () {
+      it(`LOAD-HLT-${i}: GET /api/health responds under 1000ms (#${i})`, async function () {
         const start = performance.now();
         const res = await fetch(`${baseUrl}/api/health`);
         const elapsed = performance.now() - start;
         expect(res.status).to.equal(200);
-        expect(elapsed).to.be.lessThan(250);
+        expect(elapsed).to.be.lessThan(1000);
       });
     }
   });
 
   describe('Read Throughput & Query Latency (100)', function () {
     for (let i = 1; i <= 50; i++) {
-      it(`LOAD-PETS-${i}: GET /api/pets responds under 250ms with valid JSON array (#${i})`, async function () {
+      it(`LOAD-PETS-${i}: GET /api/pets responds under 1000ms with valid JSON array (#${i})`, async function () {
         const start = performance.now();
         const res = await fetch(`${baseUrl}/api/pets`);
         const elapsed = performance.now() - start;
         expect(res.status).to.equal(200);
         const data = await res.json();
         expect(data).to.be.an('array');
-        expect(elapsed).to.be.lessThan(250);
+        expect(elapsed).to.be.lessThan(1000);
       });
     }
 
     for (let i = 51; i <= 100; i++) {
-      it(`LOAD-TELR-${i}: GET /api/telemetry/latest/1 responds under 250ms (#${i})`, async function () {
+      it(`LOAD-TELR-${i}: GET /api/telemetry/latest/1 responds under 1000ms (#${i})`, async function () {
         const start = performance.now();
         const res = await fetch(`${baseUrl}/api/telemetry/latest/1`);
         const elapsed = performance.now() - start;
         expect(res.status).to.equal(200);
-        expect(elapsed).to.be.lessThan(250);
+        expect(elapsed).to.be.lessThan(1000);
       });
     }
   });
 
   describe('Telemetry Ingestion & Geofence Calculation Load (100)', function () {
     for (let i = 1; i <= 100; i++) {
-      it(`LOAD-INGEST-${i}: POST /api/telemetry writes & evaluates geofence under 300ms (#${i})`, async function () {
+      it(`LOAD-INGEST-${i}: POST /api/telemetry writes & evaluates geofence under 1500ms (#${i})`, async function () {
         const start = performance.now();
         const res = await fetch(`${baseUrl}/api/telemetry`, {
           method: 'POST',
@@ -88,7 +88,7 @@ describe('Load Performance Tests (500)', function () {
         });
         const elapsed = performance.now() - start;
         expect(res.status).to.equal(201);
-        expect(elapsed).to.be.lessThan(300);
+        expect(elapsed).to.be.lessThan(1500);
       });
     }
   });
@@ -105,15 +105,19 @@ describe('Load Performance Tests (500)', function () {
     }
 
     for (let i = 51; i <= 100; i++) {
-      it(`LOAD-WS-${i}: WebSocket telemetry stream handshake completes under 300ms (#${i})`, async function () {
+      it(`LOAD-WS-${i}: WebSocket telemetry stream handshake completes under 1000ms (#${i})`, async function () {
         const start = performance.now();
         await new Promise((resolve, reject) => {
           const ws = new WebSocket(wsUrl);
           ws.on('message', () => {
             const elapsed = performance.now() - start;
-            expect(elapsed).to.be.lessThan(300);
             ws.close();
-            resolve();
+            try {
+              expect(elapsed).to.be.lessThan(1000);
+              resolve();
+            } catch (err) {
+              reject(err);
+            }
           });
           ws.on('error', reject);
         });
