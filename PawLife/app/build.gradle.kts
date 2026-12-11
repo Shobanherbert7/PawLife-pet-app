@@ -62,7 +62,7 @@ android {
         release {
             isMinifyEnabled = true
             isShrinkResources = true
-            buildConfigField("String", "PAWLIFE_API_URL", "\"${(localProps.getProperty("PAWLIFE_API_URL") ?: System.getenv("PAWLIFE_API_URL") ?: "https://api.pawlife.app/").let { if (it.endsWith("/")) it else "$it/" }}\"")
+            buildConfigField("String", "PAWLIFE_API_URL", "\"${(localProps.getProperty("PAWLIFE_API_URL") ?: System.getenv("PAWLIFE_API_URL") ?: "https://pawlife-server.onrender.com/").let { if (it.endsWith("/")) it else "$it/" }}\"")
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
@@ -73,7 +73,7 @@ android {
             isDebuggable = true
             applicationIdSuffix = ".debug"
             versionNameSuffix = "-debug"
-            buildConfigField("String", "PAWLIFE_API_URL", "\"${(localProps.getProperty("PAWLIFE_API_URL") ?: System.getenv("PAWLIFE_API_URL") ?: "http://10.0.2.2:4000/").let { if (it.endsWith("/")) it else "$it/" }}\"")
+            buildConfigField("String", "PAWLIFE_API_URL", "\"${(localProps.getProperty("PAWLIFE_API_URL") ?: System.getenv("PAWLIFE_API_URL") ?: "https://pawlife-server.onrender.com/").let { if (it.endsWith("/")) it else "$it/" }}\"")
         }
     }
 

@@ -1,5 +1,7 @@
 package com.pawlife.app.core.di
 
+import com.google.android.gms.tasks.Tasks
+import com.google.firebase.auth.FirebaseAuth
 import com.jakewharton.retrofit2.converter.kotlinx.serialization.asConverterFactory
 import com.pawlife.app.BuildConfig
 import com.pawlife.app.core.data.network.OpenFoodFactsApi
@@ -9,6 +11,7 @@ import dagger.Provides
 import dagger.hilt.InstallIn
 import dagger.hilt.components.SingletonComponent
 import kotlinx.serialization.json.Json
+import okhttp3.Interceptor
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.logging.HttpLoggingInterceptor
@@ -38,9 +41,9 @@ object NetworkModule {
             }
         }
         return OkHttpClient.Builder()
-            .connectTimeout(5, TimeUnit.SECONDS)
-            .readTimeout(5, TimeUnit.SECONDS)
-            .writeTimeout(5, TimeUnit.SECONDS)
+            .connectTimeout(60, TimeUnit.SECONDS)
+            .readTimeout(60, TimeUnit.SECONDS)
+            .writeTimeout(60, TimeUnit.SECONDS)
             .addInterceptor(logging)
             .build()
     }
@@ -65,12 +68,35 @@ object NetworkModule {
     @Singleton
     fun providePawLifeBackendApi(
         okHttpClient: OkHttpClient,
-        json: Json
+        json: Json,
+        firebaseAuth: FirebaseAuth
     ): PawLifeBackendApi {
+        val authInterceptor = Interceptor { chain ->
+            val original = chain.request()
+            val token = try {
+                firebaseAuth.currentUser?.let { user ->
+                    Tasks.await(user.getIdToken(false), 5, TimeUnit.SECONDS).token
+                }
+            } catch (_: Exception) {
+                null
+            }
+            val request = if (!token.isNullOrBlank()) {
+                original.newBuilder()
+                    .header("Authorization", "Bearer $token")
+                    .build()
+            } else {
+                original
+            }
+            chain.proceed(request)
+        }
+        val backendClient = okHttpClient.newBuilder()
+            .addInterceptor(authInterceptor)
+            .build()
+
         val contentType = "application/json".toMediaType()
         val retrofit = Retrofit.Builder()
             .baseUrl(BuildConfig.PAWLIFE_API_URL)
-            .client(okHttpClient)
+            .client(backendClient)
             .addConverterFactory(json.asConverterFactory(contentType))
             .build()
 
