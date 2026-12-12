@@ -52,12 +52,14 @@ class AIAnalyzerViewModel @Inject constructor(
         .map { it.firstOrNull() }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
 
+    private val defaultKeyConfigured =
+        BuildConfig.GEMINI_API_KEY.isNotBlank() && BuildConfig.GEMINI_API_KEY != "dummy_gemini_key"
+
     val hasLiveGeminiKey: StateFlow<Boolean> = preferencesRepository.geminiApiKey
         .map { saved ->
-            !saved.isNullOrBlank() ||
-                (BuildConfig.GEMINI_API_KEY.isNotBlank() && BuildConfig.GEMINI_API_KEY != "dummy_gemini_key")
+            !saved.isNullOrBlank() || defaultKeyConfigured
         }
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), false)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), defaultKeyConfigured)
 
     private fun isGreetingOrSmallTalk(input: String): Boolean {
         val cleaned = input.trim().lowercase().replace(Regex("[^a-z0-9\\s]"), "")

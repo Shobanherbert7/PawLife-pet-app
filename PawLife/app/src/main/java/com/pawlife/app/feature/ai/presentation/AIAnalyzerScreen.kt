@@ -273,7 +273,7 @@ fun AIAnalyzerScreen(
                     OutlinedTextField(
                         value = keyInput,
                         onValueChange = { keyInput = it },
-                        label = { Text("Gemini API Key (AIza...)") },
+                        label = { Text("Gemini API Key (AQ... or AIza...)") },
                         visualTransformation = PasswordVisualTransformation(),
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth(),
