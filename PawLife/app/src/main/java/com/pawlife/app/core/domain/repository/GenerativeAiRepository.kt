@@ -9,8 +9,6 @@ interface GenerativeAiRepository {
         symptoms: String
     ): Flow<String>
     fun analyzePetImage(bitmap: android.graphics.Bitmap): Flow<String>
-    
     fun simulateWhatIfScenario(scenario: String): Flow<String>
-    
     fun parseVetRecord(bitmap: android.graphics.Bitmap): Flow<String>
 }

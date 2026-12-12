@@ -25,6 +25,7 @@ class AppPreferencesRepository @Inject constructor(
     private val USER_LOGGED_IN_KEY = booleanPreferencesKey("user_logged_in")
     private val USER_EMAIL_KEY = stringPreferencesKey("user_email")
     private val USER_NAME_KEY = stringPreferencesKey("user_name")
+    private val GEMINI_API_KEY = stringPreferencesKey("gemini_api_key")
 
     fun hasCompletedOnboarding(userId: String): Flow<Boolean> = context.dataStore.data.map { preferences ->
         val userKey = booleanPreferencesKey("onboarding_completed_$userId")
@@ -43,6 +44,10 @@ class AppPreferencesRepository @Inject constructor(
 
     val userName: Flow<String?> = context.dataStore.data.map { preferences ->
         preferences[USER_NAME_KEY]
+    }
+
+    val geminiApiKey: Flow<String?> = context.dataStore.data.map { preferences ->
+        preferences[GEMINI_API_KEY]
     }
 
     val darkModeEnabled: Flow<Boolean> = context.dataStore.data.map { preferences ->
@@ -83,6 +88,17 @@ class AppPreferencesRepository @Inject constructor(
             val key = booleanPreferencesKey("onboarding_completed_$userId")
             preferences[key] = completed
             preferences[GLOBAL_ONBOARDING_KEY] = completed
+        }
+    }
+
+    suspend fun setGeminiApiKey(key: String) {
+        context.dataStore.edit { preferences ->
+            val trimmed = key.trim()
+            if (trimmed.isEmpty()) {
+                preferences.remove(GEMINI_API_KEY)
+            } else {
+                preferences[GEMINI_API_KEY] = trimmed
+            }
         }
     }
 }
