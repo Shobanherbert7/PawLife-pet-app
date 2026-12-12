@@ -331,9 +331,9 @@ fun PawLifeNavHost(
             }
             
             composable(PawLifeDestination.Notifications.route) {
-                Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    Text("Notifications Coming Soon")
-                }
+                com.pawlife.app.feature.notifications.presentation.NotificationsScreen(
+                    onNavigateBack = { navController.popBackStack() }
+                )
             }
 
             composable(PawLifeDestination.FoodScanner.route) { backStackEntry ->

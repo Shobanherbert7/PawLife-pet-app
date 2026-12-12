@@ -281,7 +281,12 @@ class GenerativeAiRepositoryImpl @Inject constructor(
         val result = callGemini(apiKey, prompt, bitmap)
         emit(
             result.getOrElse { err ->
-                "Unable to run cloud image analysis (${err.localizedMessage ?: "network error"}). Inspect visible symptoms carefully and consult a vet if irritation or injury persists."
+                val hint = if (err.message?.contains("401") == true || err.message?.contains("403") == true) {
+                    "Gemini API key was rejected. Tap the key button above to update it."
+                } else {
+                    "Could not reach cloud AI right now."
+                }
+                "Unable to run cloud image analysis ($hint) Inspect visible skin, coat, eyes, and posture closely and consult a vet if irritation persists."
             }
         )
     }
@@ -333,7 +338,12 @@ class GenerativeAiRepositoryImpl @Inject constructor(
         val result = callGemini(apiKey, prompt, bitmap)
         emit(
             result.getOrElse { err ->
-                "Could not parse record automatically (${err.localizedMessage ?: "error"})."
+                val hint = if (err.message?.contains("401") == true || err.message?.contains("403") == true) {
+                    "Gemini API key was rejected — check the key icon in PawLife AI."
+                } else {
+                    "network or document read issue"
+                }
+                "Could not parse record automatically ($hint)."
             }
         )
     }
