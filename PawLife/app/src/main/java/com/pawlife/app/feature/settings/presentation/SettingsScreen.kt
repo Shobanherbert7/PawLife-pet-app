@@ -1,18 +1,19 @@
 package com.pawlife.app.feature.settings.presentation
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.Logout
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.DarkMode
-import androidx.compose.material.icons.filled.Download
-import androidx.compose.material.icons.filled.Logout
 import androidx.compose.material.icons.filled.DeleteForever
+import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -21,16 +22,21 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.fragment.app.FragmentActivity
 import androidx.hilt.navigation.compose.hiltViewModel
+import coil.compose.AsyncImage
 import com.google.accompanist.permissions.ExperimentalPermissionsApi
 import com.google.accompanist.permissions.isGranted
 import com.google.accompanist.permissions.rememberPermissionState
 import com.pawlife.app.core.util.BiometricPromptManager
 import com.pawlife.app.presentation.theme.*
+import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalPermissionsApi::class)
 @Composable
@@ -41,11 +47,13 @@ fun SettingsScreen(
 ) {
     val pushNotificationsEnabled by viewModel.pushNotificationsEnabled.collectAsState()
     val darkModeEnabled by viewModel.darkModeEnabled.collectAsState()
-    
+    val profile by viewModel.userProfile.collectAsState()
+    val exportSummary by viewModel.exportSummary.collectAsState()
+
     val notificationPermissionState = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU) {
         rememberPermissionState(android.Manifest.permission.POST_NOTIFICATIONS)
     } else null
-    
+
     LaunchedEffect(Unit) {
         viewModel.navigationEvent.collect { event ->
             if (event == "login") {
@@ -54,17 +62,37 @@ fun SettingsScreen(
         }
     }
 
-    var showExportDialog by remember { mutableStateOf(false) }
-    var showErrorSnackbar by remember { mutableStateOf<String?>(null) }
+    var showDeleteConfirmDialog by remember { mutableStateOf(false) }
+    val snackbarHostState = remember { SnackbarHostState() }
+    val coroutineScope = rememberCoroutineScope()
     val context = LocalContext.current
 
     Scaffold(
+        contentWindowInsets = WindowInsets(0.dp),
+        snackbarHost = {
+            SnackbarHost(
+                hostState = snackbarHostState,
+                modifier = Modifier.padding(bottom = 96.dp)
+            )
+        },
         topBar = {
             TopAppBar(
-                title = { Text("Settings", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onBackground) },
+                windowInsets = WindowInsets(0.dp),
+                title = {
+                    Text(
+                        "Settings",
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onBackground
+                    )
+                },
                 navigationIcon = {
                     IconButton(onClick = onNavigateBack) {
-                        Icon(Icons.Default.ArrowBack, contentDescription = "Back", tint = MaterialTheme.colorScheme.onBackground)
+                        Icon(
+                            Icons.AutoMirrored.Filled.ArrowBack,
+                            contentDescription = "Back",
+                            tint = MaterialTheme.colorScheme.onBackground
+                        )
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background)
@@ -73,31 +101,85 @@ fun SettingsScreen(
         containerColor = MaterialTheme.colorScheme.background
     ) { padding ->
         LazyColumn(
-            modifier = Modifier.fillMaxSize().padding(padding),
-            contentPadding = PaddingValues(16.dp),
-            verticalArrangement = Arrangement.spacedBy(24.dp)
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(padding),
+            contentPadding = PaddingValues(start = 16.dp, top = 8.dp, end = 16.dp, bottom = 112.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
-            // Profile Section
             item {
                 Row(
-                    modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 4.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Box(
-                        modifier = Modifier.size(72.dp).background(Primary, CircleShape),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text("S", style = MaterialTheme.typography.headlineMedium, color = Color.White, fontWeight = FontWeight.Bold)
+                    val avatarInitial = profile.displayName
+                        .trim()
+                        .firstOrNull { it.isLetterOrDigit() }
+                        ?.uppercaseChar()
+                        ?.toString() ?: "P"
+
+                    if (!profile.photoUrl.isNullOrBlank()) {
+                        AsyncImage(
+                            model = profile.photoUrl,
+                            contentDescription = profile.displayName,
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier
+                                .size(60.dp)
+                                .clip(CircleShape)
+                                .border(2.dp, Primary, CircleShape)
+                        )
+                    } else {
+                        Box(
+                            modifier = Modifier
+                                .size(60.dp)
+                                .background(Primary, CircleShape),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                avatarInitial,
+                                style = MaterialTheme.typography.headlineSmall,
+                                color = Color.Black,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
                     }
-                    Spacer(modifier = Modifier.width(16.dp))
-                    Column {
-                        Text("Shoban", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onBackground)
-                        Text("shoban@example.com", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+
+                    Spacer(modifier = Modifier.width(14.dp))
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = profile.displayName,
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onBackground,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Text(
+                            text = profile.email,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Spacer(modifier = Modifier.height(4.dp))
+                        Surface(
+                            shape = RoundedCornerShape(8.dp),
+                            color = Primary.copy(alpha = 0.14f)
+                        ) {
+                            Text(
+                                text = profile.accountBadge,
+                                color = Primary,
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+                            )
+                        }
                     }
                 }
             }
 
-            // Preferences
             item {
                 SettingsGroup(title = "Preferences") {
                     SettingsRowToggle(
@@ -105,17 +187,19 @@ fun SettingsScreen(
                         icon = Icons.Default.Notifications,
                         iconColor = Secondary,
                         isChecked = pushNotificationsEnabled,
-                        onCheckedChange = { 
+                        onCheckedChange = {
                             if (it && notificationPermissionState != null && !notificationPermissionState.status.isGranted) {
                                 notificationPermissionState.launchPermissionRequest()
-                                // Wait for result in a real app, but for now we'll optimistically enable it
                                 viewModel.setPushNotifications(true)
                             } else {
-                                viewModel.setPushNotifications(it) 
+                                viewModel.setPushNotifications(it)
                             }
                         }
                     )
-                    HorizontalDivider(color = MaterialTheme.colorScheme.background, modifier = Modifier.padding(start = 56.dp))
+                    HorizontalDivider(
+                        color = MaterialTheme.colorScheme.background,
+                        modifier = Modifier.padding(start = 56.dp)
+                    )
                     SettingsRowToggle(
                         title = "Dark Mode",
                         icon = Icons.Default.DarkMode,
@@ -126,62 +210,106 @@ fun SettingsScreen(
                 }
             }
 
-            // Data & Privacy
             item {
                 SettingsGroup(title = "Data & Privacy") {
                     SettingsRowClickable(
                         title = "Export Medical Records",
-                        subtitle = "Secured with Biometrics",
+                        subtitle = "CSV export secured with Biometrics",
                         icon = Icons.Default.Download,
                         iconColor = Success,
                         onClick = {
+                            val triggerExport = {
+                                viewModel.exportMedicalRecords { err ->
+                                    coroutineScope.launch { snackbarHostState.showSnackbar(err) }
+                                }
+                            }
                             val activity = context as? FragmentActivity
                             if (activity != null) {
                                 val manager = BiometricPromptManager(activity)
                                 manager.showBiometricPrompt(
                                     title = "Unlock Medical Records",
-                                    subtitle = "Authenticate to access and export sensitive pet data",
-                                    onSuccess = { showExportDialog = true },
-                                    onFail = { showErrorSnackbar = it }
+                                    subtitle = "Authenticate to export pet & vet records",
+                                    onSuccess = { triggerExport() },
+                                    onFail = { msg ->
+                                        coroutineScope.launch { snackbarHostState.showSnackbar(msg) }
+                                    }
                                 )
                             } else {
-                                showExportDialog = true
+                                triggerExport()
                             }
                         }
                     )
                 }
             }
 
-            // Account
             item {
                 SettingsGroup(title = "Account") {
                     SettingsRowClickable(
                         title = "Log Out",
-                        icon = Icons.Default.Logout,
+                        subtitle = "Switch account or sign out",
+                        icon = Icons.AutoMirrored.Filled.Logout,
                         iconColor = MaterialTheme.colorScheme.onSurfaceVariant,
                         textColor = MaterialTheme.colorScheme.onBackground,
                         onClick = { viewModel.logout() }
                     )
-                    HorizontalDivider(color = MaterialTheme.colorScheme.background, modifier = Modifier.padding(start = 56.dp))
+                    HorizontalDivider(
+                        color = MaterialTheme.colorScheme.background,
+                        modifier = Modifier.padding(start = 56.dp)
+                    )
                     SettingsRowClickable(
                         title = "Delete Account",
                         subtitle = "Permanently remove your data",
                         icon = Icons.Default.DeleteForever,
                         iconColor = Danger,
                         textColor = Danger,
-                        onClick = { viewModel.deleteAccount() }
+                        onClick = { showDeleteConfirmDialog = true }
                     )
                 }
             }
         }
 
-        if (showExportDialog) {
+        exportSummary?.let { summary ->
             AlertDialog(
-                onDismissRequest = { showExportDialog = false },
-                title = { Text("Export Data") },
-                text = { Text("Your medical records and weight history have been successfully compiled into a CSV file and saved to your Downloads folder (Mock).") },
+                onDismissRequest = { viewModel.clearExportSummary() },
+                title = { Text("Medical Records Exported", fontWeight = FontWeight.Bold) },
+                text = {
+                    Text(
+                        "Exported ${summary.recordCount} pet, weight, and vet appointment records to:\n\n${summary.locationLabel}"
+                    )
+                },
                 confirmButton = {
-                    TextButton(onClick = { showExportDialog = false }) { Text("OK", color = Primary) }
+                    TextButton(onClick = { viewModel.clearExportSummary() }) {
+                        Text("OK", color = Primary, fontWeight = FontWeight.Bold)
+                    }
+                },
+                containerColor = MaterialTheme.colorScheme.surface,
+                titleContentColor = MaterialTheme.colorScheme.onSurface,
+                textContentColor = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+
+        if (showDeleteConfirmDialog) {
+            AlertDialog(
+                onDismissRequest = { showDeleteConfirmDialog = false },
+                title = { Text("Delete Account?", fontWeight = FontWeight.Bold) },
+                text = {
+                    Text("This permanently deletes your PawLife authentication account and signs you out. This action cannot be undone.")
+                },
+                confirmButton = {
+                    Button(
+                        onClick = {
+                            showDeleteConfirmDialog = false
+                            viewModel.deleteAccount()
+                        },
+                        colors = ButtonDefaults.buttonColors(containerColor = Danger, contentColor = Color.White)
+                    ) {
+                        Text("Delete", fontWeight = FontWeight.Bold)
+                    }
+                },
+                dismissButton = {
+                    TextButton(onClick = { showDeleteConfirmDialog = false }) {
+                        Text("Cancel", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
                 },
                 containerColor = MaterialTheme.colorScheme.surface,
                 titleContentColor = MaterialTheme.colorScheme.onSurface,
@@ -194,10 +322,16 @@ fun SettingsScreen(
 @Composable
 fun SettingsGroup(title: String, content: @Composable ColumnScope.() -> Unit) {
     Column {
-        Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(start = 16.dp, bottom = 8.dp))
+        Text(
+            title,
+            style = MaterialTheme.typography.titleSmall,
+            fontWeight = FontWeight.Bold,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(start = 12.dp, bottom = 6.dp)
+        )
         Card(
             modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(20.dp),
+            shape = RoundedCornerShape(18.dp),
             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
         ) {
             Column(content = content)
@@ -214,15 +348,22 @@ fun SettingsRowToggle(
     onCheckedChange: (Boolean) -> Unit
 ) {
     Row(
-        modifier = Modifier.fillMaxWidth().padding(16.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Box(modifier = Modifier.size(36.dp).background(iconColor.copy(alpha = 0.2f), RoundedCornerShape(10.dp)), contentAlignment = Alignment.Center) {
+            Box(
+                modifier = Modifier
+                    .size(36.dp)
+                    .background(iconColor.copy(alpha = 0.2f), RoundedCornerShape(10.dp)),
+                contentAlignment = Alignment.Center
+            ) {
                 Icon(icon, contentDescription = null, tint = iconColor, modifier = Modifier.size(20.dp))
             }
-            Spacer(modifier = Modifier.width(16.dp))
+            Spacer(modifier = Modifier.width(14.dp))
             Text(title, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurface)
         }
         Switch(
@@ -243,15 +384,23 @@ fun SettingsRowClickable(
     onClick: () -> Unit
 ) {
     Row(
-        modifier = Modifier.fillMaxWidth().clickable { onClick() }.padding(16.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable { onClick() }
+            .padding(horizontal = 16.dp, vertical = 13.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Box(modifier = Modifier.size(36.dp).background(iconColor.copy(alpha = 0.2f), RoundedCornerShape(10.dp)), contentAlignment = Alignment.Center) {
+        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
+            Box(
+                modifier = Modifier
+                    .size(36.dp)
+                    .background(iconColor.copy(alpha = 0.2f), RoundedCornerShape(10.dp)),
+                contentAlignment = Alignment.Center
+            ) {
                 Icon(icon, contentDescription = null, tint = iconColor, modifier = Modifier.size(20.dp))
             }
-            Spacer(modifier = Modifier.width(16.dp))
+            Spacer(modifier = Modifier.width(14.dp))
             Column {
                 Text(title, style = MaterialTheme.typography.bodyLarge, color = textColor)
                 if (subtitle != null) {
