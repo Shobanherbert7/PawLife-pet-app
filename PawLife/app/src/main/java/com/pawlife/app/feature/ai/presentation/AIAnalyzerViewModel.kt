@@ -57,7 +57,8 @@ class AIAnalyzerViewModel @Inject constructor(
 
     val hasLiveGeminiKey: StateFlow<Boolean> = preferencesRepository.geminiApiKey
         .map { saved ->
-            !saved.isNullOrBlank() || defaultKeyConfigured
+            val clean = saved?.trim().orEmpty()
+            (clean.isNotEmpty() && isValidApiKeyFormat(clean)) || defaultKeyConfigured
         }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), defaultKeyConfigured)
 
@@ -115,9 +116,18 @@ class AIAnalyzerViewModel @Inject constructor(
         }
     }
 
+    private fun isValidApiKeyFormat(key: String): Boolean {
+        return key.length >= 20 &&
+            !key.any { it.isWhitespace() } &&
+            (key.startsWith("AIza") || key.startsWith("AQ."))
+    }
+
     fun saveGeminiApiKey(key: String) {
+        val trimmed = key.trim()
         viewModelScope.launch {
-            preferencesRepository.setGeminiApiKey(key)
+            if (trimmed.isEmpty() || isValidApiKeyFormat(trimmed)) {
+                preferencesRepository.setGeminiApiKey(trimmed)
+            }
         }
     }
 

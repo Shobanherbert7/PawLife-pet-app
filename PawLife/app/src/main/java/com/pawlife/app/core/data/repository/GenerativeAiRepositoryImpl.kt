@@ -46,9 +46,18 @@ class GenerativeAiRepositoryImpl @Inject constructor(
     private val systemPrompt =
         "You are the PawLife AI Health Twin. Provide helpful triage, nutrition, and care suggestions tailored to the pet's profile. Never claim an absolute medical diagnosis, and always recommend consulting a veterinarian for concerning or persistent symptoms. Keep responses concise, plain-text readable (avoid raw markdown asterisks), and clearly bulleted."
 
+    private fun isValidApiKeyFormat(key: String): Boolean {
+        return key.length >= 20 &&
+            !key.any { it.isWhitespace() } &&
+            (key.startsWith("AIza") || key.startsWith("AQ."))
+    }
+
     private suspend fun resolveApiKey(): String? {
         val savedKey = preferencesRepository.geminiApiKey.firstOrNull()?.trim()
-        if (!savedKey.isNullOrBlank()) return savedKey
+        if (!savedKey.isNullOrBlank()) {
+            if (isValidApiKeyFormat(savedKey)) return savedKey
+            preferencesRepository.setGeminiApiKey("")
+        }
         val buildKey = BuildConfig.GEMINI_API_KEY.trim()
         if (buildKey.isNotBlank() && buildKey != "dummy_gemini_key") return buildKey
         return null
