@@ -148,7 +148,9 @@ class AIAnalyzerViewModel @Inject constructor(
                 dateOfBirth = System.currentTimeMillis(),
                 gender = "Male",
                 weight = 25.0f,
-                photoUri = null
+                photoUri = null,
+                microchipId = null,
+                adoptionDate = null
             )
 
             val aiMessageIndex = _chatHistory.value.size
