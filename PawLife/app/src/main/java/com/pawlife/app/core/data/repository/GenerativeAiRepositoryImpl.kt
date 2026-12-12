@@ -2,6 +2,7 @@ package com.pawlife.app.core.data.repository
 
 import android.graphics.Bitmap
 import android.util.Base64
+import android.util.Log
 import com.pawlife.app.BuildConfig
 import com.pawlife.app.core.data.db.entity.PetEntity
 import com.pawlife.app.core.domain.repository.AppPreferencesRepository
@@ -82,7 +83,7 @@ class GenerativeAiRepositoryImpl @Inject constructor(
             put(JSONObject().put("text", prompt))
         }
 
-        val payload = JSONObject()
+        val payloadBase = JSONObject()
             .put(
                 "systemInstruction",
                 JSONObject().put(
@@ -94,19 +95,22 @@ class GenerativeAiRepositoryImpl @Inject constructor(
                 "contents",
                 JSONArray().put(JSONObject().put("parts", partsArray))
             )
-            .put(
-                "generationConfig",
-                JSONObject()
-                    .put("temperature", 0.4)
-                    .put("maxOutputTokens", 900)
-            )
-            .toString()
 
         var lastError: Exception? = null
         val jsonMediaType = "application/json; charset=utf-8".toMediaType()
 
         for (model in modelPriority) {
             try {
+                val genConfig = JSONObject()
+                    .put("temperature", 0.4)
+                    .put("maxOutputTokens", 2048)
+                if (model == "gemini-3.5-flash") {
+                    genConfig.put("thinkingConfig", JSONObject().put("thinkingBudget", 0))
+                }
+                val payload = JSONObject(payloadBase.toString())
+                    .put("generationConfig", genConfig)
+                    .toString()
+
                 val url = "https://generativelanguage.googleapis.com/v1beta/models/$model:generateContent"
                 val request = Request.Builder()
                     .url(url)
@@ -119,6 +123,7 @@ class GenerativeAiRepositoryImpl @Inject constructor(
                     val rawBody = response.body?.string().orEmpty()
                     if (!response.isSuccessful) {
                         lastError = IllegalStateException("HTTP ${response.code}: ${rawBody.take(180)}")
+                        Log.w("PawLifeAI", "Model $model failed: ${lastError?.message}")
                         return@use
                     }
 
@@ -140,10 +145,13 @@ class GenerativeAiRepositoryImpl @Inject constructor(
                     val finalText = cleanDisplayText(builder.toString())
                     if (finalText.isNotBlank()) {
                         return@withContext Result.success(finalText)
+                    } else {
+                        Log.w("PawLifeAI", "Model $model returned empty text")
                     }
                 }
             } catch (e: Exception) {
                 lastError = e
+                Log.w("PawLifeAI", "Model $model threw exception", e)
             }
         }
 
