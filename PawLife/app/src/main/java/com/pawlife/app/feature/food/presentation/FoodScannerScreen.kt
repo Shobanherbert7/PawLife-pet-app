@@ -1,6 +1,7 @@
 package com.pawlife.app.feature.food.presentation
 
 import android.view.ViewGroup
+import androidx.camera.core.Camera
 import androidx.camera.core.CameraSelector
 import androidx.camera.core.ImageAnalysis
 import androidx.camera.core.Preview
@@ -34,9 +35,10 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.CameraAlt
 import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.FlashOff
 import androidx.compose.material.icons.filled.FlashOn
 import androidx.compose.material.icons.filled.Restaurant
 import androidx.compose.material3.Button
@@ -51,11 +53,14 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import kotlinx.coroutines.launch
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -98,6 +103,18 @@ fun FoodScannerScreen(
 
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
+    val coroutineScope = rememberCoroutineScope()
+    var boundCamera by remember { mutableStateOf<Camera?>(null) }
+    var flashEnabled by remember { mutableStateOf(false) }
+
+    DisposableEffect(Unit) {
+        onDispose {
+            try {
+                boundCamera?.cameraControl?.enableTorch(false)
+            } catch (_: Exception) {
+            }
+        }
+    }
 
     LaunchedEffect(Unit) {
         viewModel.eventFlow.collect { event ->
@@ -151,7 +168,16 @@ fun FoodScannerScreen(
                         }
                         try {
                             cameraProvider.unbindAll()
-                            cameraProvider.bindToLifecycle(lifecycleOwner, cameraSelector, preview, imageAnalysis)
+                            val camera = cameraProvider.bindToLifecycle(
+                                lifecycleOwner,
+                                cameraSelector,
+                                preview,
+                                imageAnalysis
+                            )
+                            boundCamera = camera
+                            if (flashEnabled && camera.cameraInfo.hasFlashUnit()) {
+                                camera.cameraControl.enableTorch(true)
+                            }
                         } catch (e: Exception) {
                             e.printStackTrace()
                         }
@@ -207,7 +233,7 @@ fun FoodScannerScreen(
                     .size(44.dp)
                     .background(Color(0xFF151C2C).copy(alpha = 0.75f), CircleShape)
             ) {
-                Icon(Icons.Default.ArrowBack, contentDescription = "Back", tint = Color.White)
+                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", tint = Color.White)
             }
 
             Surface(
@@ -231,12 +257,30 @@ fun FoodScannerScreen(
             }
 
             IconButton(
-                onClick = {},
+                onClick = {
+                    val camera = boundCamera
+                    if (camera != null && camera.cameraInfo.hasFlashUnit()) {
+                        val nextState = !flashEnabled
+                        flashEnabled = nextState
+                        camera.cameraControl.enableTorch(nextState)
+                    } else {
+                        coroutineScope.launch {
+                            snackbarHostState.showSnackbar("Camera flash unavailable on this camera.")
+                        }
+                    }
+                },
                 modifier = Modifier
                     .size(44.dp)
-                    .background(Color(0xFF151C2C).copy(alpha = 0.75f), CircleShape)
+                    .background(
+                        if (flashEnabled) Warning.copy(alpha = 0.9f) else Color(0xFF151C2C).copy(alpha = 0.75f),
+                        CircleShape
+                    )
             ) {
-                Icon(Icons.Default.FlashOn, contentDescription = "Flash", tint = Color.White)
+                Icon(
+                    imageVector = if (flashEnabled) Icons.Default.FlashOn else Icons.Default.FlashOff,
+                    contentDescription = if (flashEnabled) "Flash On" else "Flash Off",
+                    tint = if (flashEnabled) Color.Black else Color.White
+                )
             }
         }
 

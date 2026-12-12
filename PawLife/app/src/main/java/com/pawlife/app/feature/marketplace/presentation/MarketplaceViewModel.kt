@@ -110,4 +110,41 @@ class MarketplaceViewModel @Inject constructor(
     fun setFilter(filterType: String) {
         _filter.value = filterType
     }
+
+    fun addListing(
+        title: String,
+        description: String,
+        type: String,
+        species: String,
+        breed: String,
+        price: Float,
+        contactInfo: String
+    ) {
+        val defaultImage = when (type) {
+            "FOOD" -> "https://images.unsplash.com/photo-1589924691995-400dc9ecc119"
+            "SELL" -> "https://images.unsplash.com/photo-1543852786-1cf6624b9987"
+            else -> "https://images.unsplash.com/photo-1552053831-71594a27632d"
+        }
+        val newListing = MarketplaceListingEntity(
+            id = "listing_${System.currentTimeMillis()}",
+            title = title.trim(),
+            description = description.trim().ifEmpty { "Posted via PawLife Marketplace" },
+            type = type,
+            species = species.trim().ifEmpty { "Dog" },
+            breed = breed.trim(),
+            price = if (type == "ADOPT") 0f else price.coerceAtLeast(0f),
+            contactInfo = contactInfo.trim().ifEmpty { "community@pawlife.app" },
+            imageUrl = defaultImage,
+            isActive = true,
+            createdAt = System.currentTimeMillis()
+        )
+        _listings.value = listOf(newListing) + _listings.value
+        viewModelScope.launch {
+            try {
+                repository.insertListing(newListing)
+            } catch (e: Exception) {
+                e.printStackTrace()
+            }
+        }
+    }
 }

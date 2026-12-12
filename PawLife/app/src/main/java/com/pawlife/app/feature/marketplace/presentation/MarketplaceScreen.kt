@@ -1,17 +1,21 @@
 package com.pawlife.app.feature.marketplace.presentation
 
+import android.widget.Toast
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.Verified
@@ -29,7 +33,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
@@ -50,12 +56,14 @@ fun MarketplaceScreen(
     val cartItems by cartViewModel.cartItems.collectAsState(initial = emptyList())
     
     var searchQuery by remember { mutableStateOf("") }
+    var showPostDialog by remember { mutableStateOf(false) }
+    val context = LocalContext.current
     
     val filteredListings = if (filter == "ALL") {
         allListings
     } else {
         allListings.filter { it.type == filter }
-    }.filter { it.title.contains(searchQuery, ignoreCase = true) || it.breed?.contains(searchQuery, ignoreCase = true) == true }
+    }.filter { it.title.contains(searchQuery, ignoreCase = true) || it.breed.contains(searchQuery, ignoreCase = true) }
 
     Scaffold(
         topBar = {
@@ -63,7 +71,7 @@ fun MarketplaceScreen(
                 title = { Text("Pet Marketplace", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold) },
                 navigationIcon = {
                     IconButton(onClick = onNavigateBack) {
-                        Icon(Icons.Default.ArrowBack, contentDescription = "Back")
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
                     }
                 },
                 actions = {
@@ -95,9 +103,9 @@ fun MarketplaceScreen(
         },
         floatingActionButton = {
             FloatingActionButton(
-                onClick = { /* TODO: Post listing dialog */ },
+                onClick = { showPostDialog = true },
                 containerColor = Primary,
-                contentColor = Color.White
+                contentColor = Color.Black
             ) {
                 Icon(Icons.Default.Add, contentDescription = "Post Listing")
             }
@@ -123,7 +131,13 @@ fun MarketplaceScreen(
                 )
             )
 
-            Row(modifier = Modifier.padding(16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState())
+                    .padding(horizontal = 16.dp, vertical = 10.dp),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
                 AnimatedFilterChip("All", Icons.Default.Pets, filter == "ALL") { viewModel.setFilter("ALL") }
                 AnimatedFilterChip("Adopt", Icons.Default.Favorite, filter == "ADOPT") { viewModel.setFilter("ADOPT") }
                 AnimatedFilterChip("Buy Pets", Icons.Default.ShoppingBag, filter == "SELL") { viewModel.setFilter("SELL") }
@@ -140,11 +154,133 @@ fun MarketplaceScreen(
                 items(filteredListings) { listing ->
                     PremiumListingCard(
                         listing = listing,
-                        onAddToCart = { cartViewModel.addToCart(listing) }
+                        onAddToCart = {
+                            cartViewModel.addToCart(listing)
+                            Toast.makeText(context, "${listing.title} added to cart", Toast.LENGTH_SHORT).show()
+                        }
                     )
                 }
             }
         }
+    }
+
+    if (showPostDialog) {
+        var titleInput by remember { mutableStateOf("") }
+        var category by remember { mutableStateOf("ADOPT") }
+        var speciesInput by remember { mutableStateOf("Dog") }
+        var breedInput by remember { mutableStateOf("") }
+        var priceInput by remember { mutableStateOf("") }
+        var descriptionInput by remember { mutableStateOf("") }
+        var contactInput by remember { mutableStateOf("") }
+
+        AlertDialog(
+            onDismissRequest = { showPostDialog = false },
+            containerColor = CardDark,
+            title = { Text("Post Marketplace Listing", color = SlateLight, fontWeight = FontWeight.Bold) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        listOf("ADOPT" to "Adopt", "FOOD" to "Food", "SELL" to "Sell").forEach { (key, label) ->
+                            FilterChip(
+                                selected = category == key,
+                                onClick = { category = key },
+                                label = { Text(label) },
+                                colors = FilterChipDefaults.filterChipColors(
+                                    selectedContainerColor = Primary,
+                                    selectedLabelColor = Color.Black,
+                                    containerColor = BackgroundDark,
+                                    labelColor = SlateLight
+                                )
+                            )
+                        }
+                    }
+
+                    OutlinedTextField(
+                        value = titleInput,
+                        onValueChange = { titleInput = it },
+                        label = { Text("Listing Title *") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedTextField(
+                            value = speciesInput,
+                            onValueChange = { speciesInput = it },
+                            label = { Text("Species") },
+                            singleLine = true,
+                            modifier = Modifier.weight(1f)
+                        )
+                        OutlinedTextField(
+                            value = breedInput,
+                            onValueChange = { breedInput = it },
+                            label = { Text("Breed") },
+                            singleLine = true,
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+
+                    if (category != "ADOPT") {
+                        OutlinedTextField(
+                            value = priceInput,
+                            onValueChange = { priceInput = it },
+                            label = { Text("Price ($)") },
+                            singleLine = true,
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    }
+
+                    OutlinedTextField(
+                        value = descriptionInput,
+                        onValueChange = { descriptionInput = it },
+                        label = { Text("Description") },
+                        maxLines = 2,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+
+                    OutlinedTextField(
+                        value = contactInput,
+                        onValueChange = { contactInput = it },
+                        label = { Text("Contact Email / Phone") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        if (titleInput.isBlank()) {
+                            Toast.makeText(context, "Please enter a listing title.", Toast.LENGTH_SHORT).show()
+                        } else {
+                            viewModel.addListing(
+                                title = titleInput,
+                                description = descriptionInput,
+                                type = category,
+                                species = speciesInput,
+                                breed = breedInput,
+                                price = priceInput.toFloatOrNull() ?: 0f,
+                                contactInfo = contactInput
+                            )
+                            showPostDialog = false
+                            Toast.makeText(context, "Listing published!", Toast.LENGTH_SHORT).show()
+                        }
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = Primary, contentColor = Color.Black)
+                ) {
+                    Text("Publish", fontWeight = FontWeight.Bold)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showPostDialog = false }) {
+                    Text("Cancel", color = SlateSubtle)
+                }
+            }
+        )
     }
 }
 
