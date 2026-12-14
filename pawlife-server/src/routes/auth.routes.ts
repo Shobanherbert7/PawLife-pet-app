@@ -1,17 +1,33 @@
 import crypto from 'crypto';
 import { Router, Request, Response } from 'express';
 import { z } from 'zod';
-import { BACKEND_SESSION_COOKIE, isAdminEmail, resolveAuthPrincipal } from '../middleware/auth';
+import {
+  BACKEND_SESSION_COOKIE,
+  createAdminSessionToken,
+  isAdminEmail,
+  resolveAuthPrincipal,
+  verifyPasswordAgainstHash,
+} from '../middleware/auth';
 import { handleRouteError } from '../utils/validation';
 
 const router = Router();
 
 const DEFAULT_FIREBASE_WEB_API_KEY = 'AIzaSyCNgrcU2tWoTf2IjSaGiBtmPvReSNzAwcw';
 
-const passwordLoginSchema = z.object({
-  email: z.string().trim().email('Please enter a valid admin email address'),
-  password: z.string().min(1, 'Password is required'),
-});
+const adminLoginSchema = z
+  .object({
+    username: z.string().trim().optional(),
+    email: z.string().trim().optional(),
+    password: z.string().min(1, 'Password is required'),
+  })
+  .transform((val) => ({
+    identifier: (val.username || val.email || '').trim(),
+    password: val.password,
+  }))
+  .refine((val) => val.identifier.length > 0, {
+    message: 'Admin username or email is required',
+    path: ['username'],
+  });
 
 const apiKeyLoginSchema = z.object({
   apiKey: z.string().trim().min(1, 'Admin API key is required'),
@@ -33,7 +49,7 @@ function formatIdentityError(code: string | undefined): { status: number; messag
     case 'INVALID_LOGIN_CREDENTIALS':
     case 'INVALID_PASSWORD':
     case 'EMAIL_NOT_FOUND':
-      return { status: 401, message: 'Invalid admin email or password.' };
+      return { status: 401, message: 'Invalid admin username or password.' };
     case 'USER_DISABLED':
       return { status: 403, message: 'This admin account has been disabled.' };
     case 'TOO_MANY_ATTEMPTS_TRY_LATER':
@@ -87,16 +103,46 @@ router.get('/session', async (req: Request, res: Response) => {
   }
 });
 
-/** Admin-only Email/Password login verified through Firebase Auth + ADMIN_EMAILS allowlist. */
+/** Admin-only Username/Password or Email/Password login. */
 router.post('/login', async (req: Request, res: Response) => {
   try {
-    const { email, password } = passwordLoginSchema.parse(req.body);
-    if (!isAdminEmail(email)) {
+    const { identifier, password } = adminLoginSchema.parse(req.body);
+    const configuredUser = process.env.ADMIN_USERNAME?.trim();
+    const configuredHash = process.env.ADMIN_PASSWORD_HASH?.trim();
+
+    if (configuredUser && configuredHash) {
+      if (identifier.toLowerCase() === configuredUser.toLowerCase()) {
+        if (!verifyPasswordAgainstHash(password, configuredHash)) {
+          res.status(401).json({ error: 'Invalid admin username or password.' });
+          return;
+        }
+        const sessionToken = createAdminSessionToken(configuredUser);
+        setSessionCookie(req, res, sessionToken);
+        res.json({
+          authenticated: true,
+          isAdmin: true,
+          mode: 'admin-session',
+          user: {
+            uid: configuredUser,
+            email: configuredUser,
+            displayName: 'Backend Admin',
+          },
+        });
+        return;
+      }
+    }
+
+    if (!identifier.includes('@')) {
+      res.status(401).json({ error: 'Invalid admin username or password.' });
+      return;
+    }
+
+    if (!isAdminEmail(identifier)) {
       res.status(403).json({ error: 'Forbidden: Admin access only.' });
       return;
     }
 
-    const result = await verifyFirebasePassword(email, password);
+    const result = await verifyFirebasePassword(identifier, password);
     if (!isAdminEmail(result.email)) {
       res.status(403).json({ error: 'Forbidden: Admin access only.' });
       return;

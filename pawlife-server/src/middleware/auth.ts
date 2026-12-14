@@ -96,9 +96,86 @@ interface FirebaseTokenPayload {
 export interface AuthPrincipal {
   authenticated: boolean;
   isAdmin: boolean;
-  mode: 'api-key' | 'firebase-jwt' | null;
+  mode: 'api-key' | 'firebase-jwt' | 'admin-session' | null;
   uid?: string;
   email?: string;
+}
+
+const ADMIN_SESSION_PREFIX = 'adm.';
+
+function getSessionSigningSecret(): string | null {
+  const key = process.env.API_SECRET_KEY?.trim();
+  if (key && key !== 'change-me-to-a-strong-random-secret') {
+    return key;
+  }
+  const pwHash = process.env.ADMIN_PASSWORD_HASH?.trim();
+  if (pwHash) {
+    return crypto.createHash('sha256').update(`pawlife:${pwHash}`).digest('hex');
+  }
+  return null;
+}
+
+export function createAdminSessionToken(username: string): string {
+  const secret = getSessionSigningSecret();
+  if (!secret) {
+    throw new Error('Admin session signing key is not configured');
+  }
+  const payload = Buffer.from(
+    JSON.stringify({
+      sub: username,
+      role: 'ADMIN',
+      exp: Math.floor(Date.now() / 1000) + 3600,
+    })
+  ).toString('base64url');
+  const sig = crypto
+    .createHmac('sha256', secret)
+    .update(`${ADMIN_SESSION_PREFIX}${payload}`)
+    .digest('base64url');
+  return `${ADMIN_SESSION_PREFIX}${payload}.${sig}`;
+}
+
+export function verifyAdminSessionToken(token: string): { sub: string } | null {
+  if (!token.startsWith(ADMIN_SESSION_PREFIX)) return null;
+  const secret = getSessionSigningSecret();
+  if (!secret) return null;
+
+  const rest = token.slice(ADMIN_SESSION_PREFIX.length);
+  const dotIdx = rest.indexOf('.');
+  if (dotIdx <= 0) return null;
+
+  const payloadB64 = rest.slice(0, dotIdx);
+  const providedSig = rest.slice(dotIdx + 1);
+  const expectedSig = crypto
+    .createHmac('sha256', secret)
+    .update(`${ADMIN_SESSION_PREFIX}${payloadB64}`)
+    .digest('base64url');
+
+  if (!timingSafeEquals(providedSig, expectedSig)) return null;
+
+  try {
+    const parsed = decodeBase64UrlJson<{ sub?: string; role?: string; exp?: number }>(payloadB64);
+    const nowSec = Math.floor(Date.now() / 1000);
+    if (!parsed.sub || parsed.role !== 'ADMIN' || typeof parsed.exp !== 'number' || parsed.exp <= nowSec) {
+      return null;
+    }
+    return { sub: parsed.sub };
+  } catch {
+    return null;
+  }
+}
+
+export function verifyPasswordAgainstHash(password: string, storedHash: string): boolean {
+  const parts = storedHash.split(':');
+  if (parts.length !== 3 || parts[0] !== 'scrypt') return false;
+  const [, saltHex, hashHex] = parts;
+  if (!saltHex || !hashHex) return false;
+  try {
+    const expected = Buffer.from(hashHex, 'hex');
+    const derived = crypto.scryptSync(password, saltHex, expected.length);
+    return derived.length === expected.length && crypto.timingSafeEqual(derived, expected);
+  } catch {
+    return false;
+  }
 }
 
 const DEFAULT_ADMIN_EMAILS = [
@@ -206,6 +283,20 @@ export async function resolveAuthPrincipal(req: Request): Promise<AuthPrincipal>
   const apiKeyCandidate = headerKey || bearerToken || cookieToken;
   if (hasValidApiKeyConfig && expectedKey && apiKeyCandidate && timingSafeEquals(apiKeyCandidate, expectedKey)) {
     return { authenticated: true, isAdmin: true, mode: 'api-key', email: 'Backend Admin (API Key)' };
+  }
+
+  const sessionCandidate = bearerToken || cookieToken;
+  if (sessionCandidate && sessionCandidate.startsWith(ADMIN_SESSION_PREFIX)) {
+    const session = verifyAdminSessionToken(sessionCandidate);
+    if (session) {
+      return {
+        authenticated: true,
+        isAdmin: true,
+        mode: 'admin-session',
+        uid: session.sub,
+        email: session.sub,
+      };
+    }
   }
 
   const jwtCandidate = bearerToken || cookieToken;

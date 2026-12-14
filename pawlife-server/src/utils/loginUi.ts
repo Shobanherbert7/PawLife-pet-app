@@ -48,18 +48,18 @@ export function renderLoginUiHtml(): string {
     <div id="errorBox" class="alert"></div>
 
     <div class="tabs">
-      <button type="button" class="tab active" data-mode="login">Admin Email</button>
+      <button type="button" class="tab active" data-mode="login">Username &amp; Password</button>
       <button type="button" class="tab" data-mode="apikey">Admin API Key</button>
     </div>
 
     <form id="authForm" novalidate>
-      <div id="emailGroup" class="field">
-        <label for="emailInput">Admin Email</label>
-        <input id="emailInput" type="email" placeholder="admin@pawlife.app" autocomplete="email" />
+      <div id="userGroup" class="field">
+        <label for="usernameInput">Admin Username</label>
+        <input id="usernameInput" type="text" placeholder="Enter admin username or email" autocomplete="username" />
       </div>
 
       <div id="passwordGroup" class="field">
-        <label for="passwordInput">Admin Password</label>
+        <label for="passwordInput">Password</label>
         <div class="input-wrap">
           <input id="passwordInput" type="password" placeholder="Enter admin password" autocomplete="current-password" />
           <button type="button" id="togglePwBtn" class="eye-btn">Show</button>
@@ -83,10 +83,10 @@ export function renderLoginUiHtml(): string {
   <script>
     let mode = 'login';
     const tabs = Array.from(document.querySelectorAll('.tab'));
-    const emailGroup = document.getElementById('emailGroup');
+    const userGroup = document.getElementById('userGroup');
     const passwordGroup = document.getElementById('passwordGroup');
     const apiKeyGroup = document.getElementById('apiKeyGroup');
-    const emailInput = document.getElementById('emailInput');
+    const usernameInput = document.getElementById('usernameInput');
     const passwordInput = document.getElementById('passwordInput');
     const apiKeyInput = document.getElementById('apiKeyInput');
     const submitBtn = document.getElementById('submitBtn');
@@ -106,7 +106,7 @@ export function renderLoginUiHtml(): string {
     function setMode(nextMode) {
       mode = nextMode;
       tabs.forEach(t => t.className = 'tab' + (t.dataset.mode === nextMode ? ' active' : ''));
-      emailGroup.style.display = nextMode === 'apikey' ? 'none' : 'block';
+      userGroup.style.display = nextMode === 'apikey' ? 'none' : 'block';
       passwordGroup.style.display = nextMode === 'apikey' ? 'none' : 'block';
       apiKeyGroup.style.display = nextMode === 'apikey' ? 'block' : 'none';
       submitBtn.textContent = nextMode === 'apikey' ? 'Verify Admin API Key' : 'Admin Sign In';
@@ -153,11 +153,11 @@ export function renderLoginUiHtml(): string {
         url = '/api/auth/apikey';
         body = { apiKey };
       } else {
-        const email = emailInput.value.trim();
+        const username = usernameInput.value.trim();
         const password = passwordInput.value;
-        if (!email || !email.includes('@')) { showError('Please enter a valid admin email address.'); return; }
+        if (!username) { showError('Admin username or email is required.'); return; }
         if (!password) { showError('Admin password is required.'); return; }
-        body = { email, password };
+        body = { username, password };
       }
 
       submitBtn.disabled = true;
