@@ -15,6 +15,7 @@ import acousticsRoutes from './routes/acoustics.routes';
 import communityRoutes from './routes/community.routes';
 import walksRoutes from './routes/walks.routes';
 import dbRoutes, { renderDatabaseUiHtml } from './routes/db.routes';
+import { renderBackendUiHtml } from './utils/backendUi';
 import { startTelemetrySimulator } from './services/telemetrySimulator';
 
 dotenv.config();
@@ -58,17 +59,40 @@ app.get('/db', (_req: Request, res: Response) => {
   res.type('html').send(renderDatabaseUiHtml());
 });
 
-// Root Index route
-app.get('/', (req: Request, res: Response) => {
+// Dedicated Backend Control Center UI route
+app.get('/backend', (req: Request, res: Response) => {
   const host = req.get('host') || `localhost:${PORT}`;
   const isSecure = req.secure || req.get('x-forwarded-proto') === 'https';
   const wsProtocol = isSecure ? 'wss' : 'ws';
 
+  res.type('html').send(
+    renderBackendUiHtml({
+      environment: process.env.NODE_ENV || 'development',
+      authEnabled: process.env.API_AUTH_REQUIRED === 'true',
+      wsUrl: `${wsProtocol}://${host}`,
+    })
+  );
+});
+
+// Root Index route (serves Backend UI to browsers; JSON API metadata to fetch/curl clients)
+app.get('/', (req: Request, res: Response) => {
+  const host = req.get('host') || `localhost:${PORT}`;
+  const isSecure = req.secure || req.get('x-forwarded-proto') === 'https';
+  const wsProtocol = isSecure ? 'wss' : 'ws';
+  const wsUrl = `${wsProtocol}://${host}`;
+  const authEnabled = process.env.API_AUTH_REQUIRED === 'true';
+  const environment = process.env.NODE_ENV || 'development';
+
+  if (req.query.format !== 'json' && req.headers.accept?.includes('text/html')) {
+    res.type('html').send(renderBackendUiHtml({ environment, authEnabled, wsUrl }));
+    return;
+  }
+
   res.json({
     message: 'PawLife Dedicated Backend Engine & Database API is running',
     version: '1.1.0',
-    environment: process.env.NODE_ENV || 'development',
-    authEnabled: process.env.API_AUTH_REQUIRED === 'true',
+    environment,
+    authEnabled,
     documentation: {
       health: '/api/health',
       pets: '/api/pets',
@@ -80,7 +104,8 @@ app.get('/', (req: Request, res: Response) => {
       community: '/api/community/posts',
       dbOverview: '/api/db/overview',
       dbUi: '/db',
-      ws: `${wsProtocol}://${host}`,
+      backendUi: '/backend',
+      ws: wsUrl,
     },
   });
 });
