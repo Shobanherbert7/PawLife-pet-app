@@ -17,7 +17,7 @@ services:
           name: pawlife-db
           property: connectionString
       - key: CORS_ORIGIN
-        value: https://pawlife-pet-app.vercel.app,https://shobanherbert7.github.io
+        value: https://pawlife-pet-app.vercel.app,https://shobanherbert7.github.io,https://pawlife-server.onrender.com
       - key: API_AUTH_REQUIRED
         value: true
       - key: API_SECRET_KEY

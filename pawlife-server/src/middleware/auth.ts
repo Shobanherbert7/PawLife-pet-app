@@ -26,6 +26,8 @@ export function getAllowedOrigins(): string[] {
 export function isOriginAllowed(origin: string | undefined): boolean {
   // Allow non-browser clients (Android app, health probes, server-to-server) with no Origin header
   if (!origin) return true;
+  const renderOrigin = process.env.RENDER_EXTERNAL_URL?.trim().replace(/\/+$/, '');
+  if (renderOrigin && origin === renderOrigin) return true;
   const allowed = getAllowedOrigins();
   if (allowed.includes('*')) return true;
   if (allowed.includes(origin)) return true;
