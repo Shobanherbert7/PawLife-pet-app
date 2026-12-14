@@ -80,6 +80,20 @@ class AuthViewModel @Inject constructor(
         }
     }
 
+    fun setAuthLoading() {
+        _authState.value = AuthState.Loading
+    }
+
+    fun setAuthError(message: String) {
+        _authState.value = AuthState.Error(message)
+    }
+
+    fun completeOAuthSignIn(user: FirebaseUser?) {
+        viewModelScope.launch {
+            onAuthSuccess(user)
+        }
+    }
+
     fun handleGoogleSignInResult(idToken: String?, errorMessage: String? = null) {
         viewModelScope.launch {
             if (idToken.isNullOrBlank()) {

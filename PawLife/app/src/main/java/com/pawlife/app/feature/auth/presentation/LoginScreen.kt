@@ -34,6 +34,8 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import com.google.android.gms.auth.api.signin.GoogleSignIn
 import com.google.android.gms.auth.api.signin.GoogleSignInOptions
 import com.google.android.gms.common.api.ApiException
+import com.google.firebase.auth.FirebaseAuth
+import com.google.firebase.auth.OAuthProvider
 import com.pawlife.app.R
 import com.pawlife.app.presentation.theme.*
 
@@ -75,6 +77,31 @@ fun LoginScreen(
             val account = task.getResult(ApiException::class.java)
             viewModel.handleGoogleSignInResult(account?.idToken)
         } catch (e: ApiException) {
+            if (e.statusCode == 10) {
+                val activity = context as? Activity
+                if (activity != null) {
+                    viewModel.setAuthLoading()
+                    val firebaseAuth = FirebaseAuth.getInstance()
+                    val provider = OAuthProvider.newBuilder("google.com")
+                        .addCustomParameter("prompt", "select_account")
+                        .build()
+                    val pending = firebaseAuth.pendingAuthResult
+                    if (pending != null) {
+                        pending
+                            .addOnSuccessListener { res -> viewModel.completeOAuthSignIn(res.user) }
+                            .addOnFailureListener { err ->
+                                viewModel.setAuthError(err.localizedMessage ?: "Google Sign-In failed.")
+                            }
+                    } else {
+                        firebaseAuth.startActivityForSignInWithProvider(activity, provider)
+                            .addOnSuccessListener { res -> viewModel.completeOAuthSignIn(res.user) }
+                            .addOnFailureListener { err ->
+                                viewModel.setAuthError(err.localizedMessage ?: "Google Sign-In cancelled or failed.")
+                            }
+                    }
+                    return@rememberLauncherForActivityResult
+                }
+            }
             val message = when (e.statusCode) {
                 12501 -> "Google Sign-In was cancelled."
                 10 -> "Google Sign-In configuration mismatch (SHA-1 missing in Firebase Console)."
@@ -89,6 +116,18 @@ fun LoginScreen(
                 "Unable to complete Google Sign-In."
             }
             viewModel.handleGoogleSignInResult(null, msg)
+        }
+    }
+
+    LaunchedEffect(Unit) {
+        val pending = FirebaseAuth.getInstance().pendingAuthResult
+        if (pending != null) {
+            viewModel.setAuthLoading()
+            pending
+                .addOnSuccessListener { res -> viewModel.completeOAuthSignIn(res.user) }
+                .addOnFailureListener { err ->
+                    viewModel.setAuthError(err.localizedMessage ?: "Google Sign-In failed.")
+                }
         }
     }
 
