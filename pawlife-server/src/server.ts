@@ -15,7 +15,9 @@ import acousticsRoutes from './routes/acoustics.routes';
 import communityRoutes from './routes/community.routes';
 import walksRoutes from './routes/walks.routes';
 import dbRoutes, { renderDatabaseUiHtml } from './routes/db.routes';
+import authRoutes from './routes/auth.routes';
 import { renderBackendUiHtml } from './utils/backendUi';
+import { renderLoginUiHtml } from './utils/loginUi';
 import { startTelemetrySimulator } from './services/telemetrySimulator';
 
 dotenv.config();
@@ -53,10 +55,16 @@ app.use('/api/acoustics', acousticsRoutes);
 app.use('/api/community', communityRoutes);
 app.use('/api/walks', walksRoutes);
 app.use('/api/db', dbRoutes);
+app.use('/api/auth', authRoutes);
 
 // Hosted read-only Database Explorer UI
 app.get('/db', (_req: Request, res: Response) => {
   res.type('html').send(renderDatabaseUiHtml());
+});
+
+// Dedicated Backend Login & Registration UI
+app.get('/login', (_req: Request, res: Response) => {
+  res.type('html').send(renderLoginUiHtml());
 });
 
 // Dedicated Backend Control Center UI route
@@ -105,6 +113,8 @@ app.get('/', (req: Request, res: Response) => {
       dbOverview: '/api/db/overview',
       dbUi: '/db',
       backendUi: '/backend',
+      loginUi: '/login',
+      authSession: '/api/auth/session',
       ws: wsUrl,
     },
   });

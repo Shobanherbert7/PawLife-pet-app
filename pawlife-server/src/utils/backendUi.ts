@@ -72,7 +72,10 @@ export function renderBackendUiHtml(options: {
       </div>
     </div>
     <div class="nav">
-      <a class="btn primary" href="/db">Open Database UI (/db)</a>
+      <span id="sessionPill" class="pill" style="background:rgba(255,255,255,0.08);color:var(--muted);">Guest View</span>
+      <a id="authActionLink" class="btn primary" href="/login?next=/backend">Sign In</a>
+      <button id="signOutBtn" style="display:none;">Sign Out</button>
+      <a class="btn primary" href="/db">Database UI (/db)</a>
       <a class="btn" href="/?format=json" target="_blank" rel="noopener">Raw JSON Index</a>
       <a class="btn" href="https://pawlife-pet-app.vercel.app/" target="_blank" rel="noopener">Live Web App</a>
       <button id="refreshStatusBtn">Refresh Status</button>
@@ -316,10 +319,39 @@ export function renderBackendUiHtml(options: {
       };
     }
 
+    async function loadSession() {
+      const pill = document.getElementById('sessionPill');
+      const link = document.getElementById('authActionLink');
+      const outBtn = document.getElementById('signOutBtn');
+      try {
+        const res = await fetch('/api/auth/session');
+        const data = await res.json();
+        if (data.authenticated) {
+          pill.textContent = 'Signed in: ' + (data.email || data.mode);
+          pill.className = 'pill ok';
+          link.style.display = 'none';
+          outBtn.style.display = 'inline-flex';
+        } else {
+          pill.textContent = 'Guest View';
+          pill.className = 'pill';
+          link.style.display = 'inline-flex';
+          outBtn.style.display = 'none';
+        }
+      } catch {
+        // Ignore session status check failure
+      }
+    }
+
+    document.getElementById('signOutBtn').onclick = async () => {
+      await fetch('/api/auth/logout', { method: 'POST' });
+      await loadSession();
+    };
+
     document.getElementById('runBtn').onclick = executeRequest;
-    document.getElementById('refreshStatusBtn').onclick = loadHealth;
+    document.getElementById('refreshStatusBtn').onclick = () => { loadHealth(); loadSession(); };
     selectEndpoint(0, true);
     loadHealth();
+    loadSession();
     connectWs();
   </script>
 </body>
