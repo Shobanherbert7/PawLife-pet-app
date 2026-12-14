@@ -14,6 +14,14 @@
       },
       "oauth_client": [
         {
+          "client_id": "346326276764-6j2r0uc21rqqmv3ofsr7qbg2diconde0.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.pawlife.app",
+            "certificate_hash": "69a70e4d5f5b7093f61e5ff6dbff621e63998443"
+          }
+        },
+        {
           "client_id": "346326276764-ojr3lpk02t97smvvd6ohfb4ijftjnssi.apps.googleusercontent.com",
           "client_type": 3
         }
@@ -42,6 +50,14 @@
         }
       },
       "oauth_client": [
+        {
+          "client_id": "346326276764-c50mh1pnsm6hivj0sftjq3tnipdi3diq.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.pawlife.app.debug",
+            "certificate_hash": "69a70e4d5f5b7093f61e5ff6dbff621e63998443"
+          }
+        },
         {
           "client_id": "346326276764-ojr3lpk02t97smvvd6ohfb4ijftjnssi.apps.googleusercontent.com",
           "client_type": 3
