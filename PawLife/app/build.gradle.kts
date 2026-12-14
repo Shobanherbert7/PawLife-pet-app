@@ -70,6 +70,15 @@ android {
             signingConfig = signingConfigs.getByName("release")
         }
         debug {
+            val ciDebugPath = System.getenv("CI_DEBUG_KEYSTORE_PATH")
+            if (!ciDebugPath.isNullOrBlank() && file(ciDebugPath).exists()) {
+                signingConfig = signingConfigs.create("ciDebug") {
+                    storeFile = file(ciDebugPath)
+                    storePassword = "android"
+                    keyAlias = "androiddebugkey"
+                    keyPassword = "android"
+                }
+            }
             isDebuggable = true
             applicationIdSuffix = ".debug"
             versionNameSuffix = "-debug"

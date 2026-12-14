@@ -38,8 +38,13 @@ jobs:
         run: |
           if [ -n "$ANDROID_DEBUG_KEYSTORE_BASE64" ]; then
             mkdir -p ~/.android
-            echo "$ANDROID_DEBUG_KEYSTORE_BASE64" | tr -d '\r\n' | base64 -d > ~/.android/debug.keystore
+            echo "$ANDROID_DEBUG_KEYSTORE_BASE64" | tr -d '\r\n' | base64 -d > /tmp/ci-debug.keystore
+            cp /tmp/ci-debug.keystore ~/.android/debug.keystore
+            keytool -list -v -keystore /tmp/ci-debug.keystore -alias androiddebugkey -storepass android -keypass android | grep -E "SHA1:|SHA256:"
+            echo "CI_DEBUG_KEYSTORE_PATH=/tmp/ci-debug.keystore" >> "$GITHUB_ENV"
             echo "Restored registered debug keystore."
+          else
+            echo "::warning::ANDROID_DEBUG_KEYSTORE_BASE64 is empty!"
           fi
 
       - name: Build Debug APK
@@ -51,6 +56,7 @@ jobs:
         run: |
           gradle assembleDebug --no-daemon --console=plain
           cp app/build/outputs/apk/debug/app-debug.apk ../PawLife-Android.apk
+          keytool -printcert -jarfile ../PawLife-Android.apk | grep -E "SHA1:|SHA256:"
           ls -lh ../PawLife-Android.apk
 
       - name: Upload APK Workflow Artifact
