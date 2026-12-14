@@ -1,0 +1,64 @@
+name: Build & Release Android APK
+
+on:
+  push:
+    branches: [ main ]
+    paths:
+      - 'PawLife/**'
+      - '.github/workflows/release-apk.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-apk:
+    name: 📦 Build & Publish PawLife APK
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-java@v6
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v4
+
+      - name: Setup Gradle 8.9
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+
+      - name: Build Debug APK
+        working-directory: PawLife
+        env:
+          CI: 'true'
+          MAPS_API_KEY: ${{ secrets.MAPS_API_KEY }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+        run: |
+          gradle assembleDebug --no-daemon --console=plain
+          cp app/build/outputs/apk/debug/app-debug.apk ../PawLife-Android.apk
+          ls -lh ../PawLife-Android.apk
+
+      - name: Upload APK Workflow Artifact
+        uses: actions/upload-artifact@v7
+        with:
+          name: PawLife-Android-APK
+          path: PawLife-Android.apk
+          if-no-files-found: error
+
+      - name: Publish APK to GitHub Releases
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if gh release view v1.0.0 >/dev/null 2>&1; then
+            gh release upload v1.0.0 PawLife-Android.apk --clobber
+          else
+            gh release create v1.0.0 PawLife-Android.apk \
+              --title "PawLife Android v1.0.0" \
+              --notes "Direct Android APK download for PawLife (Kotlin + Jetpack Compose). Install on Android 8.0+." \
+              --latest
+          fi
