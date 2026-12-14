@@ -89,6 +89,7 @@ const AiFoodModal = lazy(() => import('./components/modals/AiFoodModal'));
 const QrModal = lazy(() => import('./components/modals/QrModal'));
 const AddVaccineModal = lazy(() => import('./components/modals/AddVaccineModal'));
 const NewPostModal = lazy(() => import('./components/modals/NewPostModal'));
+const PetSetupModal = lazy(() => import('./components/modals/PetSetupModal'));
 
 const DEMO_SWITCH_PERSONAS = [
   { id: 'shoban', name: 'Shoban', role: 'Primary Pet Parent', avatar: '🐕', email: 'shoban@pawlife.app', badge: 'Owner of Max & Rocky', color: '#10B981' },
@@ -255,6 +256,16 @@ export default function App() {
   const [showWeightModal, setShowWeightModal] = useState(false);
   const [showVetModal, setShowVetModal] = useState(false);
   const [showVideoCall, setShowVideoCall] = useState(false);
+  const [showPetSetupModal, setShowPetSetupModal] = useState(() => {
+    const saved = safeLoadStorage('pawlife_auth_user', () => null);
+    return Boolean(
+      saved &&
+      !saved.uid?.startsWith('demo_') &&
+      saved.isNewUser &&
+      typeof window !== 'undefined' &&
+      localStorage.getItem(`pawlife_onboarding_${saved.uid}`) !== 'done'
+    );
+  });
 
   const [newMealName, setNewMealName] = useState('');
   const [newMealPortion, setNewMealPortion] = useState(100);
@@ -926,6 +937,115 @@ export default function App() {
     return () => clearInterval(interval);
   }, [simulatingWalk]);
 
+  // Sync per-user Pet Profiles with Firestore (`users/{uid}/pets`) & trigger onboarding for new accounts
+  useEffect(() => {
+    if (!currentUser || currentUser.uid?.startsWith('demo_')) return undefined;
+    const onboardingKey = `pawlife_onboarding_${currentUser.uid}`;
+    if (!firebaseUser) return undefined;
+    try {
+      const petsRef = collection(db, 'users', firebaseUser.uid, 'pets');
+      const unsubPets = onSnapshot(petsRef, (snapshot) => {
+        if (!snapshot.empty) {
+          const remotePets = snapshot.docs.map((d) => {
+            const data = d.data();
+            const species = data.species || 'Dog';
+            const defaultAvatar = species === 'Cat' ? '🐈' : species === 'Bird' ? '🦜' : species === 'Rabbit' ? '🐇' : '🐕';
+            return {
+              id: Number(data.id) || d.id,
+              name: data.name || 'My Pet',
+              species,
+              breed: data.breed || 'Mixed Breed',
+              age: data.age || '1 yr',
+              weight: Number(data.weight || 10),
+              healthScore: 95,
+              avatar: data.avatar || defaultAvatar,
+              photoUrl: data.photoUri || data.photoUrl || 'https://images.unsplash.com/photo-1552053831-71594a27632d?auto=format&fit=crop&w=400&q=80',
+              status: 'Healthy & Active',
+              isUserOwned: true
+            };
+          });
+          setPets((prev) => {
+            const existingIds = new Set(remotePets.map((p) => String(p.id)));
+            const base = prev.filter((p) => !existingIds.has(String(p.id)));
+            return [...remotePets, ...base];
+          });
+          setActivePetId((prevId) => (remotePets.some((p) => String(p.id) === String(prevId)) ? prevId : remotePets[0].id));
+          localStorage.setItem(onboardingKey, 'done');
+          setShowPetSetupModal(false);
+          setSyncConnected(true);
+        } else if (localStorage.getItem(onboardingKey) !== 'done') {
+          setShowPetSetupModal(true);
+        }
+      }, () => {
+        // Ignore permission-denied before auth settles
+      });
+      return () => unsubPets();
+    } catch {
+      return undefined;
+    }
+  }, [currentUser, firebaseUser]);
+
+  const handleSavePetProfile = async ({ ownerName, pet }) => {
+    const newId = currentTimestampMs();
+    const newPet = {
+      id: newId,
+      name: pet.name,
+      species: pet.species,
+      breed: pet.breed,
+      age: pet.age,
+      weight: pet.weight,
+      healthScore: 95,
+      avatar: pet.avatar || '🐕',
+      photoUrl: pet.species === 'Cat'
+        ? 'https://images.unsplash.com/photo-1514888286974-6c03e2ca1dba?auto=format&fit=crop&w=400&q=80'
+        : 'https://images.unsplash.com/photo-1552053831-71594a27632d?auto=format&fit=crop&w=400&q=80',
+      status: 'Healthy & Active',
+      isUserOwned: true
+    };
+    setPets((prev) => [newPet, ...prev]);
+    setActivePetId(newId);
+
+    if (currentUser) {
+      const updatedUser = { ...currentUser, displayName: ownerName, isNewUser: false };
+      setCurrentUser(updatedUser);
+      localStorage.setItem('pawlife_auth_user', JSON.stringify(updatedUser));
+      localStorage.setItem(`pawlife_onboarding_${currentUser.uid}`, 'done');
+    }
+    setShowPetSetupModal(false);
+
+    if (firebaseUser) {
+      try {
+        await setDoc(doc(db, 'users', firebaseUser.uid, 'pets', String(newId)), {
+          id: newId,
+          ownerId: firebaseUser.uid,
+          name: newPet.name,
+          species: newPet.species,
+          breed: newPet.breed,
+          age: newPet.age,
+          weight: newPet.weight,
+          avatar: newPet.avatar,
+          photoUri: newPet.photoUrl,
+          gender: 'Unknown',
+          dateOfBirth: newId - 31536000000,
+          isActive: true,
+          createdAt: newId
+        });
+      } catch (err) {
+        console.warn('Firestore pet sync failed:', err.message);
+      }
+    }
+  };
+
+  const handleSkipPetSetup = () => {
+    if (currentUser) {
+      const updatedUser = { ...currentUser, isNewUser: false };
+      setCurrentUser(updatedUser);
+      localStorage.setItem('pawlife_auth_user', JSON.stringify(updatedUser));
+      localStorage.setItem(`pawlife_onboarding_${currentUser.uid}`, 'done');
+    }
+    setShowPetSetupModal(false);
+  };
+
   useEffect(() => {
     localStorage.setItem('pawlife_pets', JSON.stringify(pets));
     localStorage.setItem('pawlife_meals', JSON.stringify(meals));
@@ -1312,7 +1432,19 @@ export default function App() {
   if (!currentUser) {
     return (
       <Suspense fallback={lazyFallback}>
-        <AuthScreen onLogin={(user) => setCurrentUser(user)} />
+        <AuthScreen
+          onLogin={(user) => {
+            setCurrentUser(user);
+            if (
+              user &&
+              !user.uid?.startsWith('demo_') &&
+              user.isNewUser &&
+              localStorage.getItem(`pawlife_onboarding_${user.uid}`) !== 'done'
+            ) {
+              setShowPetSetupModal(true);
+            }
+          }}
+        />
       </Suspense>
     );
   }
@@ -1397,6 +1529,26 @@ export default function App() {
               <span>{pet.name}</span>
             </button>
           ))}
+          <button
+            type="button"
+            onClick={() => setShowPetSetupModal(true)}
+            title="Add New Pet Profile"
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              gap: '4px',
+              padding: '8px 12px',
+              borderRadius: '12px',
+              background: 'rgba(16, 185, 129, 0.14)',
+              color: 'var(--color-primary)',
+              fontWeight: 700,
+              fontSize: '12px',
+              border: '1px solid rgba(16, 185, 129, 0.3)',
+              cursor: 'pointer'
+            }}
+          >
+            + Add Pet
+          </button>
         </div>
 
         {/* Quick Actions & Live Tele-Vet */}
@@ -2050,6 +2202,14 @@ export default function App() {
           setNewPostLocation={setNewPostLocation}
           setShowNewPostModal={setShowNewPostModal}
           handleCreateCommunityPost={handleCreateCommunityPost}
+        />
+      )}
+
+      {showPetSetupModal && (
+        <PetSetupModal
+          currentUser={currentUser}
+          onSavePetProfile={handleSavePetProfile}
+          onSkip={handleSkipPetSetup}
         />
       )}
       </Suspense>

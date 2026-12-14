@@ -9,7 +9,8 @@ import {
   signInWithEmailAndPassword, 
   createUserWithEmailAndPassword, 
   updateProfile,
-  signInWithPopup
+  signInWithPopup,
+  getAdditionalUserInfo
 } from 'firebase/auth';
 
 const DEMO_PERSONAS = [
@@ -77,6 +78,7 @@ export default function AuthScreen({ onLogin }) {
       // 3. Open Google OAuth popup
       const result = await signInWithPopup(auth, provider);
       const user = result.user;
+      const isNewGoogleUser = Boolean(getAdditionalUserInfo(result)?.isNewUser);
       const authUser = {
         uid: user.uid,
         displayName: user.displayName || user.email?.split('@')[0] || 'Google User',
@@ -85,7 +87,8 @@ export default function AuthScreen({ onLogin }) {
         role: 'Pet Parent',
         avatar: '🐕',
         badge: 'Google Verified',
-        provider: 'google.com'
+        provider: 'google.com',
+        isNewUser: isNewGoogleUser
       };
       if (rememberMe) {
         localStorage.setItem('pawlife_auth_user', JSON.stringify(authUser));
@@ -189,7 +192,8 @@ export default function AuthScreen({ onLogin }) {
           email: userCredential.user.email,
           role: 'Pet Parent',
           avatar: '🐾',
-          badge: 'Verified Member'
+          badge: 'Verified Member',
+          isNewUser: true
         };
         setSuccessMsg('Account created successfully! Logging you in...');
       } else {
