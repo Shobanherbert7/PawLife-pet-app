@@ -5,7 +5,13 @@ import { WebSocketServer, WebSocket } from 'ws';
 import dotenv from 'dotenv';
 
 import { prisma } from './lib/prisma';
-import { isOriginAllowed, requireWriteAuth, securityHeaders } from './middleware/auth';
+import {
+  isOriginAllowed,
+  requireAdminApi,
+  requireWriteAuth,
+  resolveAuthPrincipal,
+  securityHeaders,
+} from './middleware/auth';
 import healthRoutes from './routes/health.routes';
 import petsRoutes from './routes/pets.routes';
 import telemetryRoutes from './routes/telemetry.routes';
@@ -57,20 +63,36 @@ app.use('/api/family', familyRoutes);
 app.use('/api/acoustics', acousticsRoutes);
 app.use('/api/community', communityRoutes);
 app.use('/api/walks', walksRoutes);
-app.use('/api/db', dbRoutes);
+app.use('/api/db', requireAdminApi, dbRoutes);
 
-// Hosted read-only Database Explorer UI
-app.get('/db', (_req: Request, res: Response) => {
+async function hasAdminPageAccess(req: Request): Promise<boolean> {
+  if (process.env.API_AUTH_REQUIRED !== 'true') {
+    return true;
+  }
+  const principal = await resolveAuthPrincipal(req);
+  return principal.authenticated && principal.isAdmin;
+}
+
+// Hosted read-only Database Explorer UI (Admin login required when API_AUTH_REQUIRED=true)
+app.get('/db', async (req: Request, res: Response) => {
+  if (!(await hasAdminPageAccess(req))) {
+    res.redirect('/login?next=/db');
+    return;
+  }
   res.type('html').send(renderDatabaseUiHtml());
 });
 
-// Dedicated Backend Login & Registration UI
+// Dedicated Backend Admin Login UI
 app.get('/login', (_req: Request, res: Response) => {
   res.type('html').send(renderLoginUiHtml());
 });
 
-// Dedicated Backend Control Center UI route
-app.get('/backend', (req: Request, res: Response) => {
+// Dedicated Backend Control Center UI route (Admin login required when API_AUTH_REQUIRED=true)
+app.get('/backend', async (req: Request, res: Response) => {
+  if (!(await hasAdminPageAccess(req))) {
+    res.redirect('/login?next=/backend');
+    return;
+  }
   const host = req.get('host') || `localhost:${PORT}`;
   const isSecure = req.secure || req.get('x-forwarded-proto') === 'https';
   const wsProtocol = isSecure ? 'wss' : 'ws';
@@ -84,8 +106,8 @@ app.get('/backend', (req: Request, res: Response) => {
   );
 });
 
-// Root Index route (serves Backend UI to browsers; JSON API metadata to fetch/curl clients)
-app.get('/', (req: Request, res: Response) => {
+// Root Index route (redirects unauthenticated browsers to /login; serves JSON API metadata to fetch/curl clients)
+app.get('/', async (req: Request, res: Response) => {
   const host = req.get('host') || `localhost:${PORT}`;
   const isSecure = req.secure || req.get('x-forwarded-proto') === 'https';
   const wsProtocol = isSecure ? 'wss' : 'ws';
@@ -94,6 +116,10 @@ app.get('/', (req: Request, res: Response) => {
   const environment = process.env.NODE_ENV || 'development';
 
   if (req.query.format !== 'json' && req.headers.accept?.includes('text/html')) {
+    if (!(await hasAdminPageAccess(req))) {
+      res.redirect('/login?next=/backend');
+      return;
+    }
     res.type('html').send(renderBackendUiHtml({ environment, authEnabled, wsUrl }));
     return;
   }

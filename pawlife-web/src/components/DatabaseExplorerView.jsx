@@ -234,7 +234,9 @@ export default function DatabaseExplorerView({ onBack }) {
             }}>
               <strong>Could not fetch database tables ({error}).</strong>
               <div style={{ marginTop: '6px', color: '#CBD5E1', fontSize: '13px' }}>
-                If the Render backend just woke up from free-tier sleep, wait 20–30 seconds and click <strong>Refresh</strong>.
+                {error.includes('401') || error.includes('403')
+                  ? 'Admin access required. Sign in with an authorized Admin Firebase account or open https://pawlife-server.onrender.com/login.'
+                  : 'If the Render backend just woke up from free-tier sleep, wait 20–30 seconds and click Refresh.'}
               </div>
             </div>
           ) : loading && !overview ? (

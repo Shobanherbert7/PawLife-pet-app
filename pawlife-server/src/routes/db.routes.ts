@@ -321,8 +321,8 @@ export function renderDatabaseUiHtml(): string {
       <button id="dataModeBtn" class="active">Table Rows</button>
       <button id="schemaModeBtn">Schema (Columns &amp; Keys)</button>
       <button id="csvBtn">Export CSV</button>
-      <a href="/login?next=/db" style="text-decoration:none;border-radius:9px;border:1px solid var(--border);background:var(--card);color:#6ee7b7;padding:7px 12px;font-size:13px;font-weight:600;">Login</a>
       <a href="/backend" style="text-decoration:none;border-radius:9px;border:1px solid var(--border);background:var(--card);color:var(--text);padding:7px 12px;font-size:13px;font-weight:600;">Backend UI</a>
+      <button id="dbLogoutBtn">Admin Sign Out</button>
       <button id="refreshBtn" class="primary">Refresh</button>
     </div>
   </header>
@@ -474,6 +474,10 @@ export function renderDatabaseUiHtml(): string {
     schemaBtn.onclick = () => { state.mode = 'schema'; render(); };
     searchEl.oninput = (e) => { state.query = e.target.value; render(); };
     document.getElementById('refreshBtn').onclick = load;
+    document.getElementById('dbLogoutBtn').onclick = async () => {
+      await fetch('/api/auth/logout', { method: 'POST' });
+      location.assign('/login?next=/db');
+    };
     document.getElementById('csvBtn').onclick = () => {
       const t = (state.data && state.data.tables || []).find(x => x.name === state.selected);
       if (!t || !t.rows.length) return;

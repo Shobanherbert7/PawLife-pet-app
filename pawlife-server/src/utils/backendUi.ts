@@ -344,7 +344,7 @@ export function renderBackendUiHtml(options: {
 
     document.getElementById('signOutBtn').onclick = async () => {
       await fetch('/api/auth/logout', { method: 'POST' });
-      await loadSession();
+      location.assign('/login?next=/backend');
     };
 
     document.getElementById('runBtn').onclick = executeRequest;

@@ -95,9 +95,29 @@ interface FirebaseTokenPayload {
 
 export interface AuthPrincipal {
   authenticated: boolean;
+  isAdmin: boolean;
   mode: 'api-key' | 'firebase-jwt' | null;
   uid?: string;
   email?: string;
+}
+
+const DEFAULT_ADMIN_EMAILS = [
+  'shobanherbert7@gmail.com',
+  'admin@pawlife.app',
+  'shoban@pawlife.app',
+];
+
+export function isAdminEmail(email: string | undefined): boolean {
+  if (!email) return false;
+  const normalized = email.trim().toLowerCase();
+  const configured = process.env.ADMIN_EMAILS?.trim();
+  const allowlist = configured
+    ? configured
+        .split(',')
+        .map((e) => e.trim().toLowerCase())
+        .filter(Boolean)
+    : DEFAULT_ADMIN_EMAILS;
+  return allowlist.includes(normalized);
 }
 
 export const BACKEND_SESSION_COOKIE = 'pawlife_backend_token';
@@ -185,7 +205,7 @@ export async function resolveAuthPrincipal(req: Request): Promise<AuthPrincipal>
 
   const apiKeyCandidate = headerKey || bearerToken || cookieToken;
   if (hasValidApiKeyConfig && expectedKey && apiKeyCandidate && timingSafeEquals(apiKeyCandidate, expectedKey)) {
-    return { authenticated: true, mode: 'api-key', email: 'Backend Admin (API Key)' };
+    return { authenticated: true, isAdmin: true, mode: 'api-key', email: 'Backend Admin (API Key)' };
   }
 
   const jwtCandidate = bearerToken || cookieToken;
@@ -195,6 +215,7 @@ export async function resolveAuthPrincipal(req: Request): Promise<AuthPrincipal>
       if (payload) {
         return {
           authenticated: true,
+          isAdmin: isAdminEmail(payload.email),
           mode: 'firebase-jwt',
           uid: payload.sub,
           email: payload.email,
@@ -205,12 +226,34 @@ export async function resolveAuthPrincipal(req: Request): Promise<AuthPrincipal>
     }
   }
 
-  return { authenticated: false, mode: null };
+  return { authenticated: false, isAdmin: false, mode: null };
 }
 
 export async function isAuthorizedRequest(req: Request): Promise<boolean> {
   const principal = await resolveAuthPrincipal(req);
   return principal.authenticated;
+}
+
+export async function requireAdminApi(
+  req: Request,
+  res: Response,
+  next: NextFunction
+): Promise<void> {
+  if (process.env.API_AUTH_REQUIRED !== 'true') {
+    next();
+    return;
+  }
+
+  const principal = await resolveAuthPrincipal(req);
+  if (!principal.authenticated) {
+    res.status(401).json({ error: 'Unauthorized: Admin authentication required.' });
+    return;
+  }
+  if (!principal.isAdmin) {
+    res.status(403).json({ error: 'Forbidden: Admin access only.' });
+    return;
+  }
+  next();
 }
 
 /**
