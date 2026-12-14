@@ -34,7 +34,7 @@ class SplashViewModel @Inject constructor(
             if (hasPets) {
                 SplashDestination.HOME
             } else {
-                val uid = user?.uid ?: "default_user"
+                val uid = user?.uid ?: "anonymous"
                 val completed = preferencesRepository.hasCompletedOnboarding(uid).firstOrNull() ?: false
                 if (completed) SplashDestination.HOME else SplashDestination.ONBOARDING
             }

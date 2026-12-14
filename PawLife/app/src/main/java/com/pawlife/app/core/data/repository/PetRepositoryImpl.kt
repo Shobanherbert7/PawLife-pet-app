@@ -36,7 +36,7 @@ class PetRepositoryImpl @Inject constructor(
     }
 
     override suspend fun hasAnyPets(): Boolean {
-        return dao.getAllPetsAnyOwner().firstOrNull()?.isNotEmpty() == true
+        return getAllPets().firstOrNull()?.isNotEmpty() == true
     }
 
     override suspend fun upsertPet(pet: PetEntity): Long {

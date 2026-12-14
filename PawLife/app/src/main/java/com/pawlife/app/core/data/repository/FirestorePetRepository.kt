@@ -26,34 +26,45 @@ class FirestorePetRepository @Inject constructor(
     private fun petsCollection(userId: String) = firestore.collection("users").document(userId).collection("pets")
 
     override fun getAllPets(): Flow<List<PetEntity>> = callbackFlow {
-        // 1. Immediately emit from local Room database (instant, offline-first)
-        val localJob = launch {
-            petDao.getAllPetsAnyOwner().collect { pets ->
-                trySend(pets)
-            }
-        }
+        var localJob: kotlinx.coroutines.Job? = null
+        var firestoreListener: com.google.firebase.firestore.ListenerRegistration? = null
 
-        // 2. If authenticated, listen to Firestore and update local DB
-        val user = currentUser
-        if (user != null) {
-            val listener = petsCollection(user.uid)
-                .whereEqualTo("isActive", true)
-                .addSnapshotListener { snapshot, error ->
-                    if (snapshot != null && !snapshot.isEmpty) {
-                        launch {
-                            val remotePets = snapshot.documents.mapNotNull { it.data?.toPetEntity() }
-                            remotePets.forEach { pet ->
-                                petDao.upsertPet(pet.copy(ownerId = user.uid))
+        fun attachForUser(user: com.google.firebase.auth.FirebaseUser?) {
+            localJob?.cancel()
+            firestoreListener?.remove()
+            val ownerId = user?.uid ?: "local_owner"
+            localJob = launch {
+                petDao.getAllPets(ownerId).collect { pets ->
+                    trySend(pets)
+                }
+            }
+            if (user != null) {
+                firestoreListener = petsCollection(user.uid)
+                    .whereEqualTo("isActive", true)
+                    .addSnapshotListener { snapshot, _ ->
+                        if (snapshot != null && !snapshot.isEmpty) {
+                            launch {
+                                val remotePets = snapshot.documents.mapNotNull { it.data?.toPetEntity() }
+                                remotePets.forEach { pet ->
+                                    petDao.upsertPet(pet.copy(ownerId = user.uid))
+                                }
                             }
                         }
                     }
-                }
-            awaitClose {
-                listener.remove()
-                localJob.cancel()
+            } else {
+                firestoreListener = null
             }
-        } else {
-            awaitClose { localJob.cancel() }
+        }
+
+        val authListener = FirebaseAuth.AuthStateListener { firebaseAuth ->
+            attachForUser(firebaseAuth.currentUser)
+        }
+        auth.addAuthStateListener(authListener)
+
+        awaitClose {
+            auth.removeAuthStateListener(authListener)
+            firestoreListener?.remove()
+            localJob?.cancel()
         }
     }
 
@@ -88,7 +99,7 @@ class FirestorePetRepository @Inject constructor(
     override suspend fun claimAnonymousPets(newOwnerId: String) {
         petDao.claimAnonymousPets(newOwnerId)
         try {
-            val localPets = petDao.getAllPetsAnyOwner().firstOrNull() ?: emptyList()
+            val localPets = petDao.getAllPets(newOwnerId).firstOrNull() ?: emptyList()
             for (pet in localPets) {
                 petsCollection(newOwnerId).document(pet.id.toString())
                     .set(pet.copy(ownerId = newOwnerId).toMap(), SetOptions.merge())
@@ -100,7 +111,24 @@ class FirestorePetRepository @Inject constructor(
     }
 
     override suspend fun hasAnyPets(): Boolean {
-        return petDao.getAllPetsAnyOwner().firstOrNull()?.isNotEmpty() == true
+        val user = currentUser
+        val ownerId = user?.uid ?: "local_owner"
+        if (petDao.getAllPets(ownerId).firstOrNull()?.isNotEmpty() == true) {
+            return true
+        }
+        if (user != null) {
+            return try {
+                val remote = petsCollection(user.uid)
+                    .whereEqualTo("isActive", true)
+                    .limit(1)
+                    .get()
+                    .await()
+                !remote.isEmpty
+            } catch (_: Exception) {
+                false
+            }
+        }
+        return false
     }
 
     override suspend fun upsertPet(pet: PetEntity): Long {
