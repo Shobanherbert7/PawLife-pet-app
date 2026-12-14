@@ -43,6 +43,9 @@ app.use(
   })
 );
 app.use(express.json({ limit: '1mb' }));
+
+// Public authentication endpoints (must precede write-auth guard while inheriting security headers & CORS)
+app.use('/api/auth', authRoutes);
 app.use('/api', requireWriteAuth);
 
 // API Routes
@@ -55,7 +58,6 @@ app.use('/api/acoustics', acousticsRoutes);
 app.use('/api/community', communityRoutes);
 app.use('/api/walks', walksRoutes);
 app.use('/api/db', dbRoutes);
-app.use('/api/auth', authRoutes);
 
 // Hosted read-only Database Explorer UI
 app.get('/db', (_req: Request, res: Response) => {
