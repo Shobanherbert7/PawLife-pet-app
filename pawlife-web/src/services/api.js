@@ -169,3 +169,12 @@ export function subscribeToTelemetryWebSocket(onMessageReceived) {
     }
   };
 }
+
+export async function fetchDatabaseOverview() {
+  const headers = await getWriteHeaders();
+  const res = await fetch(`${API_BASE_URL}/db/overview`, { headers });
+  if (!res.ok) {
+    throw new Error(`HTTP ${res.status}`);
+  }
+  return await res.json();
+}

@@ -134,6 +134,34 @@ export async function verifyFirebaseIdToken(token: string): Promise<boolean> {
   return verifier.verify(certPem, signatureBuffer);
 }
 
+export async function isAuthorizedRequest(req: Request): Promise<boolean> {
+  const headerKey = req.header('x-api-key')?.trim();
+  const authHeader = req.header('authorization')?.trim();
+  const bearerToken = authHeader?.toLowerCase().startsWith('bearer ')
+    ? authHeader.slice(7).trim()
+    : undefined;
+
+  const expectedKey = process.env.API_SECRET_KEY?.trim();
+  const hasValidApiKeyConfig = Boolean(
+    expectedKey && expectedKey !== 'change-me-to-a-strong-random-secret'
+  );
+
+  const apiKeyCandidate = headerKey || bearerToken;
+  if (hasValidApiKeyConfig && expectedKey && apiKeyCandidate && timingSafeEquals(apiKeyCandidate, expectedKey)) {
+    return true;
+  }
+
+  if (bearerToken && bearerToken.split('.').length === 3) {
+    try {
+      return await verifyFirebaseIdToken(bearerToken);
+    } catch (err) {
+      console.warn('[Auth] Firebase ID token verification failed:', err instanceof Error ? err.message : err);
+    }
+  }
+
+  return false;
+}
+
 /**
  * Enforces write authentication on mutating requests when API_AUTH_REQUIRED=true.
  * Accepts either a valid Firebase ID token (`Authorization: Bearer <jwt>`)
@@ -154,33 +182,9 @@ export async function requireWriteAuth(
     return;
   }
 
-  const headerKey = req.header('x-api-key')?.trim();
-  const authHeader = req.header('authorization')?.trim();
-  const bearerToken = authHeader?.toLowerCase().startsWith('bearer ')
-    ? authHeader.slice(7).trim()
-    : undefined;
-
-  const expectedKey = process.env.API_SECRET_KEY?.trim();
-  const hasValidApiKeyConfig = Boolean(
-    expectedKey && expectedKey !== 'change-me-to-a-strong-random-secret'
-  );
-
-  const apiKeyCandidate = headerKey || bearerToken;
-  if (hasValidApiKeyConfig && expectedKey && apiKeyCandidate && timingSafeEquals(apiKeyCandidate, expectedKey)) {
+  if (await isAuthorizedRequest(req)) {
     next();
     return;
-  }
-
-  if (bearerToken && bearerToken.split('.').length === 3) {
-    try {
-      const validJwt = await verifyFirebaseIdToken(bearerToken);
-      if (validJwt) {
-        next();
-        return;
-      }
-    } catch (err) {
-      console.warn('[Auth] Firebase ID token verification failed:', err instanceof Error ? err.message : err);
-    }
   }
 
   res.status(401).json({

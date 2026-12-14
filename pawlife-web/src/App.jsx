@@ -3,7 +3,7 @@ import {
   Sparkles, Activity, Video, Users, Clock,
   AlertTriangle, Mic, Award, Share2, Shield,
   Compass, MapPin, BarChart3, ShoppingBag,
-  Volume2, VolumeX, Play, LogOut, ChevronDown
+  Volume2, VolumeX, Play, LogOut, ChevronDown, Database
 } from 'lucide-react';
 import {
   auth,
@@ -64,6 +64,7 @@ import './App.css';
 
 const AuthScreen = lazy(() => import('./AuthScreen'));
 const PublicPassportView = lazy(() => import('./components/PublicPassportView'));
+const DatabaseExplorerView = lazy(() => import('./components/DatabaseExplorerView'));
 const OverviewTab = lazy(() => import('./components/tabs/OverviewTab'));
 const PassportTab = lazy(() => import('./components/tabs/PassportTab'));
 const AcousticsTab = lazy(() => import('./components/tabs/AcousticsTab'));
@@ -217,6 +218,9 @@ export default function App() {
   const [newVaccineExpiry, setNewVaccineExpiry] = useState('1 Year Valid');
   const [isPublicPassportView, setIsPublicPassportView] = useState(() => (
     typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('passport') !== null
+  ));
+  const [isDatabaseView, setIsDatabaseView] = useState(() => (
+    typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('db') !== null
   ));
 
   const [dogParks, setDogParks] = useState(getInitialDogParks);
@@ -1429,6 +1433,14 @@ export default function App() {
     );
   }
 
+  if (isDatabaseView) {
+    return (
+      <Suspense fallback={lazyFallback}>
+        <DatabaseExplorerView onBack={() => setIsDatabaseView(false)} />
+      </Suspense>
+    );
+  }
+
   if (!currentUser) {
     return (
       <Suspense fallback={lazyFallback}>
@@ -1553,8 +1565,10 @@ export default function App() {
 
         {/* Quick Actions & Live Tele-Vet */}
         <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
-          <div
-            title={`Database: ${serverStatus.database} | REST API: ${API_BASE_URL} | WS: ${WS_BASE_URL}`}
+          <button
+            type="button"
+            onClick={() => setIsDatabaseView(true)}
+            title={`Open Live Database UI | ${serverStatus.database} | REST API: ${API_BASE_URL} | WS: ${WS_BASE_URL}`}
             style={{
               display: 'flex',
               alignItems: 'center',
@@ -1566,7 +1580,7 @@ export default function App() {
               fontSize: '12px',
               color: serverStatus.online ? '#34D399' : '#F87171',
               fontWeight: 600,
-              cursor: 'default'
+              cursor: 'pointer'
             }}
           >
             <span style={{
@@ -1577,7 +1591,7 @@ export default function App() {
               display: 'inline-block',
               boxShadow: serverStatus.online ? '0 0 10px #10B981' : 'none'
             }} />
-            <span>{serverStatus.online ? 'Server & SQLite Active' : 'Server Offline'}</span>
+            <span>{serverStatus.online ? 'DB UI • Live' : 'DB UI'}</span>
             {serverStatus.wsActive && (
               <span style={{
                 fontSize: '10px',
@@ -1591,7 +1605,7 @@ export default function App() {
                 WS IOT
               </span>
             )}
-          </div>
+          </button>
 
           <button
             onClick={openVideoCall}
@@ -1754,7 +1768,31 @@ export default function App() {
                   </div>
                 </div>
 
-                <div style={{ borderTop: '1px solid rgba(255, 255, 255, 0.08)', paddingTop: '10px' }}>
+                <div style={{ borderTop: '1px solid rgba(255, 255, 255, 0.08)', paddingTop: '10px', display: 'flex', flexDirection: 'column', gap: '8px' }}>
+                  <button
+                    onClick={() => {
+                      setShowProfileMenu(false);
+                      setIsDatabaseView(true);
+                    }}
+                    style={{
+                      width: '100%',
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      gap: '8px',
+                      padding: '10px',
+                      borderRadius: '10px',
+                      border: '1px solid rgba(16, 185, 129, 0.35)',
+                      background: 'rgba(16, 185, 129, 0.12)',
+                      color: '#34D399',
+                      cursor: 'pointer',
+                      fontWeight: 700,
+                      fontSize: '13px'
+                    }}
+                  >
+                    <Database size={15} />
+                    <span>Live Database UI</span>
+                  </button>
                   <button
                     onClick={handleLogout}
                     style={{

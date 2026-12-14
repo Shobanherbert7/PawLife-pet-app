@@ -14,6 +14,7 @@ import familyRoutes from './routes/family.routes';
 import acousticsRoutes from './routes/acoustics.routes';
 import communityRoutes from './routes/community.routes';
 import walksRoutes from './routes/walks.routes';
+import dbRoutes, { renderDatabaseUiHtml } from './routes/db.routes';
 import { startTelemetrySimulator } from './services/telemetrySimulator';
 
 dotenv.config();
@@ -50,6 +51,12 @@ app.use('/api/family', familyRoutes);
 app.use('/api/acoustics', acousticsRoutes);
 app.use('/api/community', communityRoutes);
 app.use('/api/walks', walksRoutes);
+app.use('/api/db', dbRoutes);
+
+// Hosted read-only Database Explorer UI
+app.get('/db', (_req: Request, res: Response) => {
+  res.type('html').send(renderDatabaseUiHtml());
+});
 
 // Root Index route
 app.get('/', (req: Request, res: Response) => {
@@ -71,6 +78,8 @@ app.get('/', (req: Request, res: Response) => {
       acoustics: '/api/acoustics/1',
       walks: '/api/walks/1',
       community: '/api/community/posts',
+      dbOverview: '/api/db/overview',
+      dbUi: '/db',
       ws: `${wsProtocol}://${host}`,
     },
   });
